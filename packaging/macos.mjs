@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ensureDir, firstExisting, readConfig, root, run, runNeu } from "./common.mjs";
-import { buildIcons } from "./icons.mjs";
+import { ensureDir, firstExisting, readConfig, root, run } from "./common.mjs";
 
 const config = readConfig();
 const version = config.version;
@@ -48,8 +47,7 @@ fs.writeFileSync(path.join(contents, "Info.plist"), `<?xml version="1.0" encodin
 </plist>
 `);
 
-const icns = buildIcons();
-fs.copyFileSync(icns, path.join(resources, "icon.icns"));
+fs.copyFileSync(path.join(root, "resources", "icons", "icon.icns"), path.join(resources, "icon.icns"));
 run("xattr", ["-cr", app]);
 run("codesign", ["--force", "--sign", "-", path.join(macos, "ocrat-ocr")]);
 run("codesign", ["--force", "--sign", "-", path.join(macos, "ocrat")]);
@@ -67,6 +65,5 @@ const zip = path.join(release, `ocrat-${version}-mac-arm64.app.zip`);
 run("hdiutil", ["create", "-volname", "OCRat", "-srcfolder", dmgRoot, "-ov", "-format", "UDZO", dmg]);
 run("ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", "-c", "-k", "--keepParent", app, zip], { COPYFILE_DISABLE: "1" });
 
-runNeu(["builder", "dmg", "--arm64"]);
 console.log(dmg);
 console.log(zip);

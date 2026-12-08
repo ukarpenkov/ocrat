@@ -1,49 +1,21 @@
-const EXTENSIONS = new Set([
-  "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif"
-]);
+const CHUNK_SIZE = 8 * 1024 * 1024;
 
-function extensionOf(filePath) {
-  const match = /\.([A-Za-z0-9]+)$/.exec(filePath);
-  const ext = match ? match[1].toLowerCase() : "png";
-  return EXTENSIONS.has(ext) ? ext : "png";
-}
-
-async function ensureDir(dir) {
+export async function withTempImage(image, recognize) {
+  const { filesystem, os } = Neutralino;
+  const dir = await filesystem.getJoinedPath(await os.getPath("temp"), "ocrat");
   try {
-    await Neutralino.filesystem.createDirectory(dir);
-  } catch {
-    const stats = await Neutralino.filesystem.getStats(dir);
-    if (!stats.isDirectory) throw new Error("temp");
+    await filesystem.createDirectory(dir);
+  } catch (error) {
+    if (!(await filesystem.getStats(dir)).isDirectory) throw error;
   }
-}
-
-let sequence = 0;
-
-export async function materialize(source) {
-  const root = await Neutralino.os.getPath("temp");
-  const dir = await Neutralino.filesystem.getJoinedPath(root, "ocrat");
-  await ensureDir(dir);
-  sequence += 1;
-  const ext = source.kind === "path" ? extensionOf(source.path) : "png";
-  const name = `frame-${Date.now()}-${sequence}.${ext}`;
-  const dest = await Neutralino.filesystem.getJoinedPath(dir, name);
-  if (source.kind === "path") {
-    await Neutralino.filesystem.copy(source.path, dest, {
-      recursive: false,
-      overwrite: true,
-      skip: false
-    });
-    return dest;
-  }
-  const bytes = new Uint8Array(await source.blob.arrayBuffer());
-  await Neutralino.filesystem.writeBinaryFile(dest, bytes.buffer);
-  return dest;
-}
-
-export async function removeTemp(filePath) {
+  const path = await filesystem.getJoinedPath(dir, `frame-${crypto.randomUUID()}.tmp`);
   try {
-    await Neutralino.filesystem.remove(filePath);
-  } catch {
-    /* The preview remains either way. */
+    await filesystem.writeBinaryFile(path, await image.slice(0, CHUNK_SIZE).arrayBuffer());
+    for (let offset = CHUNK_SIZE; offset < image.size; offset += CHUNK_SIZE) {
+      await filesystem.appendBinaryFile(path, await image.slice(offset, offset + CHUNK_SIZE).arrayBuffer());
+    }
+    return await recognize(path);
+  } finally {
+    await filesystem.remove(path).catch(() => {});
   }
 }

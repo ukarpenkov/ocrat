@@ -17,10 +17,8 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci
-      - run: npm run icons
       - run: npm run adapter:mac
       - run: npx neu update
-      - run: npx neu plugins --add @neutralinojs-contrib/builder
       - run: npm run build
       - run: npm run package:mac
       - uses: actions/upload-artifact@v4
@@ -42,10 +40,8 @@ jobs:
           choco install nsis -y
           "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
       - run: npm ci
-      - run: npm run icons
       - run: pwsh packaging/build-windows-adapter.ps1
       - run: npx neu update
-      - run: npx neu plugins --add @neutralinojs-contrib/builder
       - run: npm run build
       - run: npm run package:win
       - uses: actions/upload-artifact@v4

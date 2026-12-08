@@ -1,6 +1,6 @@
 import { fail } from "./errors.js";
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif)$/i;
+export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif"];
 
 function component(pixel, mask, shift) {
   if (!mask) return 255;
@@ -15,25 +15,7 @@ function component(pixel, mask, shift) {
   return value & 255;
 }
 
-function decodeBase64(value) {
-  const pad = value.length % 4 === 0 ? "" : "=".repeat(4 - (value.length % 4));
-  const binary = atob(value.replace(/-/g, "+").replace(/_/g, "/") + pad);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
-  return out;
-}
-
-function bytesOf(data) {
-  if (data instanceof Uint8Array) return data;
-  if (data instanceof ArrayBuffer) return new Uint8Array(data);
-  if (ArrayBuffer.isView(data)) {
-    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  }
-  if (typeof data === "string") return decodeBase64(data);
-  throw fail("corrupt");
-}
-
-export function clipboardToRgba(image) {
+function clipboardToRgba(image) {
   const width = image.width | 0;
   const height = image.height | 0;
   const channels = Math.floor((image.bpp || 32) / 8);
@@ -41,7 +23,7 @@ export function clipboardToRgba(image) {
   if (width < 1 || height < 1 || channels < 3 || stride < width * channels) {
     throw fail("corrupt");
   }
-  const source = bytesOf(image.data);
+  const source = image.data;
   if (source.length < stride * height) throw fail("corrupt");
   const out = new Uint8ClampedArray(width * height * 4);
   const redShift = image.redShift | 0;
@@ -68,11 +50,12 @@ export function clipboardToRgba(image) {
   return out;
 }
 
-export function rgbaToPngBlob(rgba, width, height) {
+function rgbaToPngBlob(rgba, width, height) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
+  if (!context) throw fail("corrupt");
   const pixels = context.createImageData(width, height);
   pixels.data.set(rgba);
   context.putImageData(pixels, 0, 0);
@@ -97,15 +80,9 @@ export async function assertDecodable(blob) {
 }
 
 export function isImageFile(file) {
-  if (!file || !file.name) return false;
-  if (file.type && file.type.startsWith("image/")) return true;
-  return IMAGE_EXT.test(file.name);
-}
-
-async function binaryToBlob(data, name) {
-  const bytes = bytesOf(data);
-  const type = IMAGE_EXT.test(name) ? "" : "application/octet-stream";
-  return new Blob([bytes], type ? { type } : undefined);
+  const dot = file.name.lastIndexOf(".");
+  return file.type.startsWith("image/")
+    || (dot >= 0 && IMAGE_EXTENSIONS.includes(file.name.slice(dot + 1).toLowerCase()));
 }
 
 export async function readImageFile(filePath) {
@@ -115,18 +92,12 @@ export async function readImageFile(filePath) {
   } catch {
     throw fail("unreadable");
   }
-  const blob = await binaryToBlob(data, filePath);
-  await assertDecodable(blob);
-  return blob;
+  return new Blob([data]);
 }
 
 export async function readClipboardImage() {
-  const format = await Neutralino.clipboard.getFormat();
-  if (format !== "image") throw fail("empty-clipboard");
   const image = await Neutralino.clipboard.readImage();
   if (!image || !image.width || !image.height) throw fail("empty-clipboard");
   const rgba = clipboardToRgba(image);
-  const blob = await rgbaToPngBlob(rgba, image.width, image.height);
-  await assertDecodable(blob);
-  return blob;
+  return rgbaToPngBlob(rgba, image.width, image.height);
 }

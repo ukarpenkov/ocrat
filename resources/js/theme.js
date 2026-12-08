@@ -1,29 +1,24 @@
-const themeButton = () => document.querySelector("#theme");
+const themeButton = document.querySelector("#theme");
+let changed = false;
 
 function apply(theme) {
   const dark = theme === "dark";
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  const button = themeButton();
-  button.setAttribute("aria-pressed", dark ? "true" : "false");
-  button.setAttribute("aria-label", dark ? "Тёмная тема" : "Светлая тема");
+  themeButton.setAttribute("aria-pressed", String(dark));
+  themeButton.setAttribute("aria-label", dark ? "Тёмная тема" : "Светлая тема");
 }
 
 export async function loadTheme() {
-  let theme = "light";
-  try {
-    const saved = await Neutralino.storage.getData("theme");
-    if (saved === "dark" || saved === "light") theme = saved;
-  } catch {
-    theme = "light";
-  }
-  apply(theme);
+  const saved = await Neutralino.storage.getData("theme").catch(() => null);
+  if (!changed && saved === "dark") apply(saved);
 }
 
 export function bindTheme() {
-  themeButton().addEventListener("click", async () => {
+  themeButton.addEventListener("click", () => {
+    changed = true;
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     apply(next);
     if (!window.NL_PORT) return;
-    await Neutralino.storage.setData("theme", next);
+    Neutralino.storage.setData("theme", next).catch(() => {});
   });
 }

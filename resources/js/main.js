@@ -1,8 +1,8 @@
 import { fail, message } from "./errors.js";
-import { assertDecodable, isImageFile, readClipboardImage, readImageFile } from "./images.js";
+import { IMAGE_EXTENSIONS, assertDecodable, isImageFile, readClipboardImage, readImageFile } from "./images.js";
 import { recognizeFile, startAdapterEvents } from "./ocr.js";
 import { bindTheme, loadTheme } from "./theme.js";
-import { materialize, removeTemp } from "./temp.js";
+import { withTempImage } from "./temp.js";
 
 const drop = document.querySelector("#drop");
 const preview = document.querySelector("#preview");
@@ -13,6 +13,7 @@ const copy = document.querySelector("#copy");
 const errorBox = document.querySelector("#error");
 
 let source = null;
+let imageRequest = 0;
 let previewUrl = "";
 let pasteLock = false;
 let working = false;
@@ -36,8 +37,12 @@ function selectedResultText() {
   return result.value.slice(start, end);
 }
 
-function writeClipboard(text) {
-  return Neutralino.clipboard.writeText(text);
+async function writeClipboard(text) {
+  try {
+    await Neutralino.clipboard.writeText(text);
+  } catch {
+    showError(fail("copy-failed"));
+  }
 }
 
 function plainCommand(event, code) {
@@ -77,20 +82,23 @@ function installMacEditMenu() {
   ]).catch(() => {});
 }
 
-function setImage(blob, next) {
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  previewUrl = URL.createObjectURL(blob);
-  source = next;
-  preview.src = previewUrl;
-  preview.hidden = false;
-  placeholder.hidden = true;
-  recognize.disabled = false;
-  clearError();
-}
-
-async function useBlob(blob, next) {
-  await assertDecodable(blob);
-  setImage(blob, next);
+async function loadImage(read) {
+  const request = ++imageRequest;
+  try {
+    const image = await read();
+    if (!image || request !== imageRequest) return;
+    await assertDecodable(image);
+    if (request !== imageRequest) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    preview.src = previewUrl = URL.createObjectURL(image);
+    source = image;
+    preview.hidden = false;
+    placeholder.hidden = true;
+    recognize.disabled = working;
+    clearError();
+  } catch (error) {
+    if (request === imageRequest) showError(error);
+  }
 }
 
 async function openFile() {
@@ -98,68 +106,40 @@ async function openFile() {
   try {
     paths = await Neutralino.os.showOpenDialog("Выберите изображение", {
       filters: [
-        {
-          name: "Изображения",
-          extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif"]
-        }
+        { name: "Изображения", extensions: IMAGE_EXTENSIONS }
       ]
     });
   } catch {
-    showError(fail("unreadable"));
-    return;
+    throw fail("unreadable");
   }
-  const filePath = Array.isArray(paths) ? paths.find((item) => item) : "";
-  if (!filePath) return;
-  try {
-    const blob = await readImageFile(filePath);
-    setImage(blob, { kind: "path", path: filePath });
-  } catch (error) {
-    showError(error);
-  }
+  const [filePath] = paths;
+  if (filePath) return readImageFile(filePath);
 }
 
 async function pasteClipboard() {
   if (pasteLock) return;
   pasteLock = true;
   try {
-    const blob = await readClipboardImage();
-    setImage(blob, { kind: "blob", blob });
-  } catch (error) {
-    showError(error);
+    await loadImage(readClipboardImage);
   } finally {
     pasteLock = false;
   }
 }
 
-async function acceptDrop(event) {
-  const files = event.dataTransfer ? Array.from(event.dataTransfer.files || []) : [];
-  const file = files.find(isImageFile);
-  if (!file) {
-    showError(fail("not-image"));
-    return;
-  }
-  try {
-    const blob = file.slice(0, file.size, file.type || "application/octet-stream");
-    await useBlob(blob, { kind: "blob", blob });
-  } catch (error) {
-    showError(error);
-  }
-}
-
 async function runRecognition() {
-  if (working || recognize.disabled || !source) return;
+  if (working || !source) return;
+  const image = source;
   working = true;
   recognize.disabled = true;
   clearError();
-  let tempPath = "";
   try {
-    tempPath = await materialize(source);
-    result.value = await recognizeFile(tempPath);
+    const text = await withTempImage(image, recognizeFile);
+    if (source !== image) return;
+    result.value = text;
     syncCopy();
   } catch (error) {
-    showError(error);
+    if (source === image) showError(error);
   } finally {
-    if (tempPath) await removeTemp(tempPath);
     working = false;
     recognize.disabled = !source;
   }
@@ -167,9 +147,7 @@ async function runRecognition() {
 
 function bind() {
   bindTheme();
-  drop.addEventListener("click", () => {
-    openFile();
-  });
+  drop.addEventListener("click", () => loadImage(openFile));
   document.addEventListener("dragover", (event) => {
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
@@ -179,7 +157,11 @@ function bind() {
   document.addEventListener("drop", (event) => {
     event.preventDefault();
     drop.classList.remove("dragover");
-    acceptDrop(event);
+    loadImage(() => {
+      const file = Array.from(event.dataTransfer?.files ?? []).find(isImageFile);
+      if (!file) throw fail("not-image");
+      return file;
+    });
   });
   window.addEventListener("paste", (event) => {
     if (document.activeElement === result) return;
@@ -199,7 +181,7 @@ function bind() {
       writeClipboard(text);
       return;
     }
-    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "v") return;
+    if (!plainCommand(event, "KeyV")) return;
     if (document.activeElement === result) return;
     event.preventDefault();
     pasteClipboard();
@@ -211,12 +193,8 @@ function bind() {
     if (event.clipboardData) event.clipboardData.setData("text/plain", text);
     writeClipboard(text);
   });
-  recognize.addEventListener("click", () => {
-    runRecognition();
-  });
-  copy.addEventListener("click", async () => {
-    await writeClipboard(result.value);
-  });
+  recognize.addEventListener("click", runRecognition);
+  copy.addEventListener("click", () => writeClipboard(result.value));
   result.addEventListener("input", syncCopy);
 }
 

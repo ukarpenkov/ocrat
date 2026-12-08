@@ -24,11 +24,18 @@ let textRequest: VNRecognizeTextRequest = {
 }()
 
 func emit(_ fields: [String: String], to output: FileHandle) {
-    let data = try? JSONSerialization.data(withJSONObject: fields, options: [])
-    guard var line = data else { return }
+    guard let json = try? JSONSerialization.data(withJSONObject: fields) else { return }
+    // Neutralino decodes each stdout chunk separately.
+    var line = Data(capacity: json.count + 1)
+    for unit in String(decoding: json, as: UTF8.self).utf16 {
+        if unit < 0x80 {
+            line.append(UInt8(unit))
+        } else {
+            line.append(contentsOf: String(format: "\\u%04x", UInt32(unit)).utf8)
+        }
+    }
     line.append(0x0A)
     try? output.write(contentsOf: line)
-    try? output.synchronize()
 }
 
 func orientation(of source: CGImageSource) -> CGImagePropertyOrientation {
@@ -89,9 +96,8 @@ func assemble(_ observations: [VNRecognizedTextObservation]) -> String {
     }
     var lines: [[Fragment]] = []
     for item in sorted {
-        if var last = lines.last, sameLine(last, item) {
-            last.append(item)
-            lines[lines.count - 1] = last
+        if let last = lines.last, sameLine(last, item) {
+            lines[lines.count - 1].append(item)
         } else {
             lines.append([item])
         }
@@ -123,19 +129,9 @@ func handle(line: Data, output: FileHandle) {
     }
 }
 
-let input = FileHandle.standardInput
 let output = FileHandle.standardOutput
-var buffer = Data()
-while true {
-    let chunk = input.availableData
-    if chunk.isEmpty { break }
-    buffer.append(chunk)
-    while let newline = buffer.firstIndex(of: 0x0A) {
-        var line = buffer.subdata(in: buffer.startIndex..<newline)
-        buffer.removeSubrange(buffer.startIndex...newline)
-        if line.last == 0x0D { line.removeLast() }
-        autoreleasepool {
-            handle(line: line, output: output)
-        }
+while let line = readLine() {
+    autoreleasepool {
+        handle(line: Data(line.utf8), output: output)
     }
 }

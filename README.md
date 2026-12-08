@@ -38,10 +38,8 @@ macOS Apple Silicon needs Node.js 22, Xcode Command Line Tools, and Swift.
 
 ```bash
 npm ci
-npm run icons
 npm run adapter:mac
 npx neu update
-npx neu plugins --add @neutralinojs-contrib/builder
 npm run dev
 ```
 
@@ -56,14 +54,14 @@ Windows x64 needs Node.js 22, Visual Studio 2022 with C++ and the Windows SDK, C
 
 ```powershell
 npm ci
-npm run icons
 pwsh packaging/build-windows-adapter.ps1
 npx neu update
-npx neu plugins --add @neutralinojs-contrib/builder
 npm run build
 npm run package:win
 ```
 
 The portable zip and the NSIS installer land in `dist/release/`.
+
+The app uses the checked-in icons. Run `npm run icons` on macOS after changing the icon source.
 
 A tag `v*.*.*` runs [.github/workflows/release.yml](.github/workflows/release.yml): macOS arm64 on `macos-15`, Windows x64 on `windows-2022`.

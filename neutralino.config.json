@@ -22,19 +22,17 @@
     "storage.setData",
     "filesystem.createDirectory",
     "filesystem.remove",
-    "filesystem.copy",
     "filesystem.writeBinaryFile",
+    "filesystem.appendBinaryFile",
     "filesystem.readBinaryFile",
     "filesystem.getStats",
     "filesystem.getAbsolutePath",
-    "filesystem.getNormalizedPath",
     "filesystem.getPathParts",
     "filesystem.getJoinedPath",
     "os.spawnProcess",
     "os.updateSpawnedProcess",
     "os.getPath",
     "os.showOpenDialog",
-    "clipboard.getFormat",
     "clipboard.readImage",
     "clipboard.writeText",
     "window.setMainMenu",
@@ -69,30 +67,6 @@
     "extensionsPath": "/extensions/",
     "clientLibrary": "/resources/js/neutralino.js",
     "binaryVersion": "6.10.0",
-    "clientVersion": "6.10.0",
-    "builder": {
-      "mac": {
-        "targets": [
-          {
-            "target": "dmg",
-            "arch": ["arm64"],
-            "output": "dist/builder-mac",
-            "icon": "resources/icons/icon.icns",
-            "description": "Local OCR"
-          }
-        ]
-      },
-      "windows": {
-        "targets": [
-          {
-            "target": "nsis",
-            "arch": ["x64"],
-            "output": "dist/builder-win",
-            "icon": "resources/icons/icon.ico",
-            "description": "Local OCR"
-          }
-        ]
-      }
-    }
+    "clientVersion": "6.10.0"
   }
 }

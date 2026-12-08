@@ -1,11 +1,7 @@
-#define UNICODE
-#define _UNICODE
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-
 #include <windows.h>
 #include <shcore.h>
 
+#include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Globalization.h>
@@ -18,14 +14,17 @@
 #include <stdio.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
-#include <optional>
+#include <iostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace winrt;
+using namespace Windows::Data::Json;
 using namespace Windows::Globalization;
 using namespace Windows::Graphics::Imaging;
 using namespace Windows::Media::Ocr;
@@ -48,120 +47,25 @@ struct Engines {
 
 Engines engines;
 
-std::wstring utf8ToWide(const std::string& value) {
-    if (value.empty()) return L"";
-    int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0);
-    if (size <= 0) throw std::runtime_error("bad-request");
-    std::wstring out(static_cast<size_t>(size), L'\0');
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), out.data(), size);
-    return out;
-}
-
-std::string wideToUtf8(const std::wstring& value) {
-    if (value.empty()) return "";
-    int size = WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
-    if (size <= 0) return "";
-    std::string out(static_cast<size_t>(size), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), out.data(), size, nullptr, nullptr);
-    return out;
-}
-
-std::string escapeJson(const std::string& value) {
-    std::string out;
-    out.reserve(value.size() + 8);
-    for (unsigned char c : value) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\b': out += "\\b"; break;
-            case '\f': out += "\\f"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out += buf;
-                } else {
-                    out.push_back(static_cast<char>(c));
-                }
-        }
-    }
-    return out;
-}
-
-void respond(const char* key, const std::string& value) {
-    std::string line = std::string("{\"") + key + "\":\"" + escapeJson(value) + "\"}\n";
-    _write(_fileno(stdout), line.data(), static_cast<unsigned>(line.size()));
-}
-
-void appendUtf8(std::string& out, uint32_t codepoint) {
-    if (codepoint <= 0x7F) {
-        out.push_back(static_cast<char>(codepoint));
-    } else if (codepoint <= 0x7FF) {
-        out.push_back(static_cast<char>(0xC0 | (codepoint >> 6)));
-        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
-    } else if (codepoint <= 0xFFFF) {
-        out.push_back(static_cast<char>(0xE0 | (codepoint >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
-    } else {
-        out.push_back(static_cast<char>(0xF0 | (codepoint >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (codepoint & 0x3F)));
-    }
-}
-
-int hexValue(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
-std::optional<std::string> parseImagePath(const std::string& line) {
-    const auto key = line.find("\"image\"");
-    if (key == std::string::npos) return std::nullopt;
-    const auto colon = line.find(':', key + 7);
-    if (colon == std::string::npos) return std::nullopt;
-    const auto quote = line.find('"', colon + 1);
-    if (quote == std::string::npos) return std::nullopt;
-    std::string out;
-    for (size_t i = quote + 1; i < line.size(); ++i) {
-        unsigned char c = static_cast<unsigned char>(line[i]);
-        if (c == '"') return out;
-        if (c != '\\') {
-            out.push_back(static_cast<char>(c));
-            continue;
-        }
-        if (++i >= line.size()) return std::nullopt;
-        char escaped = line[i];
-        switch (escaped) {
-            case '"':
-            case '\\':
-            case '/': out.push_back(escaped); break;
-            case 'b': out.push_back('\b'); break;
-            case 'f': out.push_back('\f'); break;
-            case 'n': out.push_back('\n'); break;
-            case 'r': out.push_back('\r'); break;
-            case 't': out.push_back('\t'); break;
-            case 'u': {
-                if (i + 4 >= line.size()) return std::nullopt;
-                uint32_t codepoint = 0;
-                for (int k = 0; k < 4; ++k) {
-                    int nibble = hexValue(line[++i]);
-                    if (nibble < 0) return std::nullopt;
-                    codepoint = (codepoint << 4) | static_cast<uint32_t>(nibble);
-                }
-                appendUtf8(out, codepoint);
-                break;
+void respond(const wchar_t* key, std::wstring_view value) {
+    JsonObject response;
+    response.SetNamedValue(key, JsonValue::CreateStringValue(value));
+    const auto json = response.Stringify();
+    std::string line;
+    line.reserve(json.size() + 1);
+    // Neutralino decodes each stdout chunk separately.
+    constexpr char hex[] = "0123456789abcdef";
+    for (wchar_t unit : json) {
+        if (unit < 0x80) {
+            line.push_back(static_cast<char>(unit));
+        } else {
+            line += "\\u";
+            for (int shift = 12; shift >= 0; shift -= 4) {
+                line.push_back(hex[(unit >> shift) & 0xF]);
             }
-            default: return std::nullopt;
         }
     }
-    return std::nullopt;
+    std::cout << line << '\n' << std::flush;
 }
 
 bool hasRange(const std::wstring& text, wchar_t first, wchar_t last) {
@@ -228,10 +132,10 @@ std::wstring joinLine(std::vector<Word> words) {
 }
 
 std::wstring assemble(std::vector<Word> words) {
-    std::sort(words.begin(), words.end(), [](const Word& a, const Word& b) {
-        if (std::abs(a.y - b.y) > 1.0) return a.y < b.y;
-        return a.x < b.x;
-    });
+    const auto readingOrder = [](const Word& a, const Word& b) {
+        return std::tie(a.y, a.x) < std::tie(b.y, b.x);
+    };
+    std::stable_sort(words.begin(), words.end(), readingOrder);
     std::vector<Word> kept;
     for (const Word& candidate : words) {
         int match = -1;
@@ -249,10 +153,7 @@ std::wstring assemble(std::vector<Word> words) {
         }
         if (preference(candidate) > preference(kept[match])) kept[match] = candidate;
     }
-    std::sort(kept.begin(), kept.end(), [](const Word& a, const Word& b) {
-        if (std::abs(a.y - b.y) > 1.0) return a.y < b.y;
-        return a.x < b.x;
-    });
+    std::stable_sort(kept.begin(), kept.end(), readingOrder);
     std::vector<std::vector<Word>> lines;
     for (const Word& word : kept) {
         if (!lines.empty() && sameLine(lines.back(), word)) lines.back().push_back(word);
@@ -327,36 +228,36 @@ SoftwareBitmap decodeImage(const std::wstring& path, uint32_t limit) {
 }
 
 void handleLine(const std::string& line) {
-    std::optional<std::string> path;
+    hstring path;
     try {
-        path = parseImagePath(line);
+        path = JsonObject::Parse(to_hstring(line)).GetNamedString(L"image");
     } catch (...) {
-        respond("error", "bad-request");
+        respond(L"error", L"bad-request");
         return;
     }
-    if (!path || path->empty()) {
-        respond("error", "bad-request");
+    if (path.empty()) {
+        respond(L"error", L"bad-request");
         return;
     }
     try {
         if (!loadEngines()) {
-            respond("error", "language-missing");
+            respond(L"error", L"language-missing");
             return;
         }
         uint32_t limit = OcrEngine::MaxImageDimension();
         SoftwareBitmap bitmap{ nullptr };
         try {
-            bitmap = decodeImage(utf8ToWide(*path), limit);
+            bitmap = decodeImage(std::wstring(path.c_str(), path.size()), limit);
         } catch (...) {
-            respond("error", "decode-failed");
+            respond(L"error", L"decode-failed");
             return;
         }
         std::vector<Word> words;
         collect(engines.english, false, bitmap, words);
         collect(engines.russian, true, bitmap, words);
-        respond("text", wideToUtf8(assemble(std::move(words))));
+        respond(L"text", assemble(std::move(words)));
     } catch (...) {
-        respond("error", "ocr-failed");
+        respond(L"error", L"ocr-failed");
     }
 }
 
@@ -364,20 +265,11 @@ int main() {
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
     init_apartment(apartment_type::multi_threaded);
-    std::string buffer;
-    char temp[8192];
-    while (true) {
-        int count = _read(_fileno(stdin), temp, sizeof(temp));
-        if (count <= 0) break;
-        buffer.append(temp, temp + count);
-        size_t pos = 0;
-        while ((pos = buffer.find('\n')) != std::string::npos) {
-            std::string line = buffer.substr(0, pos);
-            buffer.erase(0, pos + 1);
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (!line.empty()) handleLine(line);
-        }
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (!line.empty()) handleLine(line);
     }
+    engines = {};
     uninit_apartment();
     return 0;
 }

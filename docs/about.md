@@ -126,7 +126,7 @@ Windows x64 — обычный 64-разрядный Windows на процесс
 
 ## Сборка
 
-Локальный запуск для разработки и production-сборка идут через `neu build` и поддерживаемый builder Neutralinojs.
+Для локального запуска используется `npm run dev`. Команда `npm run build` встраивает ресурсы в исполняемый файл Neutralinojs. Скрипты `npm run package:mac` и `npm run package:win` добавляют адаптер OCR и собирают пакеты.
 
 Пакеты:
 

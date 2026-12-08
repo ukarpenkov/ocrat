@@ -7,6 +7,7 @@ export function fail(code) {
 const TEXT = {
   "empty-clipboard": "В буфере нет изображения",
   "not-image": "Это не изображение",
+  "copy-failed": "Не удалось скопировать текст",
   unreadable: "Не удалось прочитать файл",
   corrupt: "Файл повреждён",
   "ocr-failed": "Не удалось распознать текст",
@@ -19,5 +20,5 @@ const TEXT = {
 
 export function message(error) {
   const code = error && error.code;
-  return TEXT[code] || TEXT["ocr-failed"];
+  return Object.hasOwn(TEXT, code) ? TEXT[code] : TEXT["ocr-failed"];
 }
