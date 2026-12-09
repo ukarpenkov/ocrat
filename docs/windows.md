@@ -174,7 +174,7 @@ Get-Content dist/release/ocrat.json -Raw | ConvertFrom-Json
   -Dir "$env:USERPROFILE\scoop\buckets\ocrat\bucket"
 ```
 
-В текущем Scoop нет команды `scoop checkver`: это отдельный скрипт `bin/checkver.ps1`, CI вызывает его так же. Ожидаемый вывод для 2.0.0:
+В текущем Scoop нет команды `scoop checkver`: это отдельный скрипт `bin/checkver.ps1`, CI вызывает его так же. Ожидаемый вывод — версия из `bucket/ocrat.json`; для релиза 2.0.0 это:
 
 ```text
 ocrat: 2.0.0

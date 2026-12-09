@@ -6,6 +6,41 @@ macOS Apple Silicon (arm64) and Windows x64. Russian and English are read in one
 
 Close, minimize, and zoom are the system window buttons. macOS draws them in the title bar. Windows draws them on the caption bar.
 
+## Copy-paste install messages
+
+### Windows 11 x64
+
+If Scoop is not installed yet:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+```
+
+Then install OCRat:
+
+```powershell
+scoop install git
+scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat
+scoop install ocrat
+```
+
+Open **Start → Scoop Apps → OCRat**. If SmartScreen appears on the first launch: **Windows protected your PC → More info → Run anyway**.
+
+Update with `scoop update` and `scoop update ocrat`. Uninstall with `scoop uninstall ocrat`. App data stays in `%APPDATA%\js.ocrat.app`.
+
+### macOS Apple Silicon
+
+```bash
+brew install --cask ukarpenkov/ocrat/ocrat
+```
+
+Open OCRat from **Applications**. The build is not notarized yet, so the first launch is blocked: click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to OCRat, confirm, then click **Open**.
+
+Update with `brew upgrade --cask ocrat`. Uninstall with `brew uninstall --cask ocrat`.
+
+The latest direct downloads are on the [releases page](https://github.com/ukarpenkov/ocrat/releases/latest).
+
 ## Install
 
 ### Homebrew
