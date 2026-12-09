@@ -89,10 +89,14 @@ jobs:
 
       - name: Compare the live bucket manifest with the release
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           $win = Get-Content (Join-Path $env:RUNNER_TEMP "assets\win-manifest.json") -Raw | ConvertFrom-Json
-          $live = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/ukarpenkov/scoop-ocrat/main/bucket/ocrat.json"
+          $content = gh api repos/ukarpenkov/scoop-ocrat/contents/bucket/ocrat.json --jq '.content'
+          $encoded = $content -replace '\s', ''
+          $live = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded)) | ConvertFrom-Json
           $expectedUrl = "https://github.com/ukarpenkov/ocrat/releases/download/v$($win.version)/ocrat-$($win.version)-win-x64.zip"
           if ($live.version -ne $win.version) {
             throw "The bucket has version $($live.version), expected $($win.version)."
