@@ -150,7 +150,7 @@ git tag vX.Y.Z
 }
 ```
 
-`packaging/scoop.mjs` подставляет версию и `sha256` zip в шаблон `packaging/scoop/ocrat.json.tmpl`, проверяет JSON и, если zip лежит рядом с манифестом, пересчитывает его hash и падает при расхождении.
+`packaging/scoop.mjs` подставляет версию и `sha256` zip в шаблон `packaging/scoop/ocrat.json.tmpl`, проверяет JSON и, если zip и setup лежат рядом с манифестом, пересчитывает их hash и падает при расхождении.
 
 Локально:
 
@@ -246,7 +246,7 @@ gh secret set SCOOP_BUCKET_TOKEN --repo ukarpenkov/ocrat
 4. выполняет `scoop install ocrat` из этого bucket, проверяет версию, наличие обоих `.exe`, shim и ярлыка;
 5. запускает `ocrat-ocr.exe` на тестовом изображении и проверяет, что адаптер отвечает JSON (`text` или `error`);
 6. выполняет `scoop uninstall ocrat` и проверяет, что shim, ярлык и каталог приложения удалены;
-7. ставит 1.5.0, подменяет манифест на последнюю версию и проверяет `scoop update ocrat` до 2.0.0, затем снова удаляет.
+7. ставит 1.5.0 из локального bucket, подменяет манифест на последнюю версию и проверяет `scoop update ocrat` до 2.0.0, затем снова удаляет.
 
 Прогон [Scoop на `windows-2022`](https://github.com/ukarpenkov/ocrat/actions/runs/48417944914) для PR #1 завершился успешно. Что в нём проверено:
 
@@ -264,7 +264,7 @@ gh secret set SCOOP_BUCKET_TOKEN --repo ukarpenkov/ocrat
 - интерактивная установка на чистой Windows 11 x64 у обычного пользователя;
 - появление SmartScreen и его текст на чистой Windows 11 x64;
 - запуск GUI и реальное распознавание текста (в CI адаптер вернул `error: language-missing`, потому что на runner нет русского OCR-пакета);
-- установка под учётной записью без прав администратора: CI использует `runneradmin`. Структурно elevation не требуется — в манифесте нет `-g`, `installer` и `post_install`, Scoop пишет в `%USERPROFILE%\scoop`, — но отдельного прогона под non-admin пользователем не было;
+- установка под учётной записью без прав администратора: CI использует `runneradmin`. Структурно elevation не требуется — CI не использует `scoop install -g`, в манифесте нет `installer` и `post_install`, Scoop пишет в `%USERPROFILE%\scoop`, — но отдельного прогона под non-admin пользователем не было;
 - сценарий «чистая Windows без Git»: CI-runner уже содержит Git, поэтому `scoop install git` не проверялся в живом прогоне. Необходимость шага следует из кода Scoop: `add_bucket` без Git завершается ошибкой `Git is required for buckets`.
 
 Scoop-путь не пишет в `Program Files` или `HKLM` и не устанавливает службы: по логам CI установка идёт в `C:\Users\runneradmin\scoop`, данные приложения — в `%APPDATA%\js.ocrat.app`.
