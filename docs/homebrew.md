@@ -1,0 +1,118 @@
+# Homebrew
+
+Приложение распространяется как **cask**: `brew` ставит готовый `.app` из DMG. Formula здесь не подходит — она собирала бы программу из исходников, а Neutralino-бинарник и Swift-адаптер поставляются готовыми.
+
+## Установка
+
+```bash
+brew install --cask ukarpenkov/ocrat/ocrat
+```
+
+Cask лежит в репозитории [ukarpenkov/homebrew-ocrat](https://github.com/ukarpenkov/homebrew-ocrat). Полное имя `user/repo/cask` заодно добавляет tap, а Homebrew 6+ доверяет только этому cask. Если tap уже добавлен и Homebrew просит доверие:
+
+```bash
+brew trust --cask ukarpenkov/ocrat/ocrat
+```
+
+Обновление и удаление:
+
+```bash
+brew upgrade --cask ocrat
+brew uninstall --cask ocrat
+brew uninstall --cask --zap ocrat
+```
+
+`--zap` дополнительно удаляет данные в `~/Library/Application Support/js.ocrat.app` и пользовательские настройки.
+
+## Как устроена публикация
+
+```
+git tag vX.Y.Z
+      │
+      ▼
+.github/workflows/release.yml
+      │  собирает macOS и Windows, подписывает и нотаризует (если заданы секреты)
+      ▼
+GitHub Release
+      │  DMG, zip, .exe, установщик, mac-manifest.json и сгенерированный ocrat.rb
+      ├──────────────► ukarpenkov/homebrew-ocrat/Casks/ocrat.rb   (сразу, если задан HOMEBREW_TAP_TOKEN)
+      │
+      └──────────────► sync.yml в tap-репозитории                 (каждые 15 минут, если токена нет)
+```
+
+В release workflow cask генерируется скриптом `packaging/homebrew.mjs` из `mac-manifest.json`: версия, `sha256` DMG и признак нотаризации берутся из собранного пакета. Поэтому отдельно поддерживать cask не нужно — он всегда соответствует последнему релизу.
+
+Если `HOMEBREW_TAP_TOKEN` не задан, релиз всё равно публикуется, а tap обновится на ближайшем запуске `sync.yml` (до 15 минут). С токеном обновление происходит в том же workflow сразу после публикации релиза.
+
+## Как выпустить версию
+
+1. Поднять версию сразу в двух местах:
+
+   ```bash
+   npm version 2.0.1 --no-git-tag-version
+   # затем вручную поправить "version" в neutralino.config.json
+   ```
+
+   Workflow проверяет, что тег совпадает с `neutralino.config.json`, и падает при расхождении.
+
+2. Закоммитить изменения и отправить их в `main`:
+
+   ```bash
+   git add -A
+   git commit -m "Release 2.0.1"
+   git push origin main
+   ```
+
+3. Поставить тег и отправить его:
+
+   ```bash
+   git tag v2.0.1
+   git push origin v2.0.1
+   ```
+
+4. Дождаться релиза и проверить установку:
+
+   ```bash
+   brew update
+   brew upgrade --cask ocrat
+   ```
+
+## Настройка мгновенного обновления tap
+
+1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens.
+2. Repository access: только `ukarpenkov/homebrew-ocrat`.
+3. Permissions: `Contents` — Read and write.
+4. В репозитории `ocrat` → Settings → Secrets and variables → Actions → New repository secret: имя `HOMEBREW_TAP_TOKEN`, значение — токен.
+
+До добавления токена работает резервная синхронизация по расписанию в tap-репозитории. Ей не нужен доступ к `ocrat`: она читает публичный релиз через `gh api` и коммитит cask сама.
+
+## Подпись
+
+Пока в репозитории не заданы секреты Developer ID, релиз собирается с ad-hoc подписью. Homebrew навешивает на скачанный cask карантин, поэтому при первом запуске macOS покажет предупреждение, а пользователю придётся открыть System Settings → Privacy & Security → Open Anyway. В этом случае в cask автоматически добавляется `caveats` с этой инструкцией.
+
+После добавления секретов из [docs/signing.md](signing.md) следующий релиз будет подписан и нотаризован, `caveats` исчезнет, а Gatekeeper перестанет мешать запуску.
+
+`--no-quarantine` в Homebrew 7 больше не существует, поэтому обойти проверку флагом нельзя.
+
+## Локальная проверка cask
+
+```bash
+npm run build
+npm run package:mac
+npm run homebrew:cask
+ruby -c dist/release/ocrat.rb
+brew audit --cask --new --online dist/release/ocrat.rb
+```
+
+`brew audit --new` включает проверку Gatekeeper и будет ругаться, пока сборка не нотаризована. Для cask в своём tap это ожидаемо; для официального `homebrew/cask` — блокер.
+
+## Официальный homebrew/cask
+
+Когда приложение станет заметным, cask можно предложить в `Homebrew/homebrew-cask`. Для новой cask нужны:
+
+- нотаризованная сборка, проходящая Gatekeeper;
+- `livecheck` (в шаблоне уже есть, `strategy :github_latest`);
+- `zap` (в шаблоне уже есть);
+- notability: 225 звёзд, 90 форков или 90 watchers при подаче автором; 75/30/30 при подаче со стороны. Репозиторий младше 30 дней обычно не рассматривают.
+
+Процесс: форк `Homebrew/homebrew-cask`, файл `Casks/o/ocrat.rb`, `brew audit --cask --new --online`, `brew style --fix --cask`, PR. CI прогоняет установку и удаление.

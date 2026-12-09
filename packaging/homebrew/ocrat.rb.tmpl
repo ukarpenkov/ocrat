@@ -1,0 +1,27 @@
+cask "ocrat" do
+  version "__VERSION__"
+  sha256 "__SHA256__"
+
+  url "https://github.com/ukarpenkov/ocrat/releases/download/v#{version}/ocrat-#{version}-mac-arm64.dmg"
+  name "OCRat"
+  desc "Local OCR for screenshots and images"
+  homepage "https://github.com/ukarpenkov/ocrat"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on arch: :arm64
+  depends_on macos: :ventura
+
+  app "ocrat.app"
+
+  zap trash: [
+    "~/Library/Application Support/js.ocrat.app",
+    "~/Library/Caches/js.ocrat.app",
+    "~/Library/Preferences/js.ocrat.app.plist",
+    "~/Library/Saved Application State/js.ocrat.app.savedState",
+  ]
+__CAVEATS__
+end

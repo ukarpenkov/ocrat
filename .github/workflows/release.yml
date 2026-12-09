@@ -11,8 +11,22 @@ permissions:
 jobs:
   macos:
     runs-on: macos-15
+    env:
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check that the tag matches neutralino.config.json
+        run: |
+          set -euo pipefail
+          configured="$(node -p "require('./neutralino.config.json').version")"
+          if [ "$configured" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match neutralino.config.json version ${configured}" >&2
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -20,7 +34,51 @@ jobs:
       - run: npm run adapter:mac
       - run: npx neu update
       - run: npm run build
-      - run: npm run package:mac
+
+      - name: Check signing configuration
+        id: signing
+        run: |
+          set -euo pipefail
+          if [ -n "${MACOS_CERT_P12:-}" ] &&
+             [ -n "${MACOS_CERT_PASSWORD:-}" ] &&
+             [ -n "${APPLE_ID:-}" ] &&
+             [ -n "${APPLE_TEAM_ID:-}" ] &&
+             [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Developer ID secrets are incomplete: building an ad-hoc signed, non-notarized app." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Import Developer ID certificate
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/ocrat-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/ocrat-cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/ocrat-cert.p12" -k "$KEYCHAIN" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security default-keychain -s "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -n 1)"
+          if [ -z "$IDENTITY" ]; then
+            echo "No Developer ID Application identity found in the imported certificate." >&2
+            exit 1
+          fi
+          echo "MACOS_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/ocrat-cert.p12"
+
+      - name: Sign, notarize, and package
+        run: npm run package:mac
+
+      - name: Remove the signing keychain
+        if: always() && steps.signing.outputs.enabled == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/ocrat-signing.keychain-db" || true
+
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -31,6 +89,15 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Check that the tag matches neutralino.config.json
+        shell: pwsh
+        run: |
+          $configured = node -p "require('./neutralino.config.json').version"
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          if ($configured -ne $tag) {
+            Write-Error "Tag ${{ github.ref_name }} does not match neutralino.config.json version $configured"
+            exit 1
+          }
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -59,23 +126,71 @@ jobs:
         with:
           path: dist/release
           merge-multiple: true
-      - name: Publish GitHub Release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Generate the Homebrew cask
+        run: node packaging/homebrew.mjs --manifest dist/release/mac-manifest.json --out dist/release/ocrat.rb
+
+      - name: Check the tap token
+        id: tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TAP_TOKEN:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "HOMEBREW_TAP_TOKEN is not configured: the tap will update on its scheduled sync." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
+          notarized="$(node -p "require('./dist/release/mac-manifest.json').notarized")"
+          if [ "$notarized" = "true" ]; then
+            signing_note="The macOS build is signed with a Developer ID and notarized by Apple."
+          else
+            signing_note="The macOS build is not notarized: Gatekeeper asks for confirmation on the first launch. See docs/signing.md."
+          fi
+          {
+            echo "ocrat ${version}"
+            echo
+            echo "- macOS Apple Silicon: DMG and a zipped .app"
+            echo "- Windows x64: portable zip and an NSIS installer"
+            echo "- Homebrew: \`brew install --cask ukarpenkov/ocrat/ocrat\`"
+            echo
+            echo "${signing_note}"
+          } > release-notes.md
           find dist/release -type f -print
-          sed 's/^          //' > release-notes.md <<EOF
-          ocrat ${version}
-
-          - macOS Apple Silicon: DMG and a zipped .app
-          - Windows x64: portable zip and an NSIS installer
-
-          The builds are unsigned. Gatekeeper and SmartScreen warn before a downloaded copy starts. CI produced the packages; they were not launch-checked.
-          EOF
           mapfile -t files < <(find dist/release -type f -print)
           gh release create "${GITHUB_REF_NAME}" \
             --title "ocrat ${version}" \
             --notes-file release-notes.md \
             "${files[@]}"
+
+      - name: Update the Homebrew tap
+        if: steps.tap.outputs.enabled == 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAP_DIR="$RUNNER_TEMP/homebrew-ocrat"
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/ukarpenkov/homebrew-ocrat.git" "$TAP_DIR"
+          cp dist/release/ocrat.rb "$TAP_DIR/Casks/ocrat.rb"
+          cd "$TAP_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/ocrat.rb
+          if git diff --cached --quiet; then
+            echo "The tap already contains version ${VERSION#v}."
+            exit 0
+          fi
+          git commit -m "ocrat ${VERSION#v}"
+          git push

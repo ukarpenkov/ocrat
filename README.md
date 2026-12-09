@@ -1,24 +1,31 @@
 # ocrat
 
-Local OCR for a screenshot or an image file. The picture stays on the computer. Version 2.0.0.
+Local OCR for a screenshot or an image file. The picture stays on the computer.
 
 macOS Apple Silicon (arm64) and Windows x64. Russian and English are read in one pass. Paste a screenshot, choose a file, or drop it on the window. The text can be edited. Copy writes it to the clipboard.
 
 Close, minimize, and zoom are the system window buttons. macOS draws them in the title bar. Windows draws them on the caption bar.
 
-## Download
+## Install
 
-[Release 2.0.0](https://github.com/ukarpenkov/ocrat/releases/tag/v2.0.0)
+### Homebrew
 
-- Windows installer: [ocrat-2.0.0-win-x64-setup.exe](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.0/ocrat-2.0.0-win-x64-setup.exe)
-- Mac package: [ocrat-2.0.0-mac-arm64.dmg](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.0/ocrat-2.0.0-mac-arm64.dmg)
+macOS Apple Silicon:
 
-The same release also has a portable Windows zip and a zipped Mac app:
+```bash
+brew install --cask ukarpenkov/ocrat/ocrat
+```
 
-- [ocrat-2.0.0-win-x64.zip](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.0/ocrat-2.0.0-win-x64.zip)
-- [ocrat-2.0.0-mac-arm64.app.zip](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.0/ocrat-2.0.0-mac-arm64.app.zip)
+The cask lives in [ukarpenkov/homebrew-ocrat](https://github.com/ukarpenkov/homebrew-ocrat). Updates, uninstall, and the release automation are described in [docs/homebrew.md](docs/homebrew.md).
 
-Builds are unsigned. Gatekeeper and SmartScreen warn before a downloaded copy starts. The `.app` and the Windows zip include `ocrat-ocr` next to the main executable.
+### Direct download
+
+[Latest release](https://github.com/ukarpenkov/ocrat/releases/latest)
+
+- macOS Apple Silicon: `ocrat-<version>-mac-arm64.dmg`, or the zipped `.app`
+- Windows x64: `ocrat-<version>-win-x64-setup.exe`, or the portable zip
+
+Builds made without the Developer ID secrets are ad-hoc signed: Gatekeeper and SmartScreen warn before a downloaded copy starts. See [docs/signing.md](docs/signing.md). The `.app` and the Windows zip include `ocrat-ocr` next to the main executable.
 
 ## Stack
 
@@ -50,6 +57,8 @@ npm run build
 npm run package:mac
 ```
 
+`package:mac` signs and notarizes when `MACOS_SIGN_IDENTITY` and the `APPLE_*` credentials are set; otherwise it falls back to an ad-hoc signature. The details are in [docs/signing.md](docs/signing.md).
+
 Windows x64 needs Node.js 22, Visual Studio 2022 with C++ and the Windows SDK, CMake, and NSIS.
 
 ```powershell
@@ -64,4 +73,4 @@ The portable zip and the NSIS installer land in `dist/release/`.
 
 The app uses the checked-in icons. Run `npm run icons` on macOS after changing the icon source.
 
-A tag `v*.*.*` runs [.github/workflows/release.yml](.github/workflows/release.yml): macOS arm64 on `macos-15`, Windows x64 on `windows-2022`.
+A tag `v*.*.*` runs [.github/workflows/release.yml](.github/workflows/release.yml): macOS arm64 on `macos-15`, Windows x64 on `windows-2022`. The tag must match the version in `neutralino.config.json`. The workflow publishes the GitHub release, generates the Homebrew cask, and updates [ukarpenkov/homebrew-ocrat](https://github.com/ukarpenkov/homebrew-ocrat).

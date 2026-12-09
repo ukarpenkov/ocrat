@@ -13,6 +13,7 @@
   "enableNativeAPI": true,
   "tokenSecurity": "one-time",
   "dataLocation": "system",
+  "storageLocation": "system",
   "logging": {
     "enabled": false,
     "writeToLogFile": false

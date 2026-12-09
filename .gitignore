@@ -2,6 +2,7 @@ node_modules/
 resources/js/neutralino.js
 bin/
 dist/
+.tmp/
 .storage/
 .neu-builder-staging/
 adapters/macos/.build/

@@ -9,7 +9,8 @@
     "build": "neu build --embed-resources",
     "icons": "node packaging/icons.mjs",
     "package:mac": "node packaging/macos.mjs",
-    "package:win": "node packaging/windows.mjs"
+    "package:win": "node packaging/windows.mjs",
+    "homebrew:cask": "node packaging/homebrew.mjs"
   },
   "devDependencies": {
     "@neutralinojs/neu": "11.8.0"
