@@ -29,6 +29,8 @@ Open **Start → Scoop Apps → OCRat**. If SmartScreen appears on the first lau
 
 Update with `scoop update` and `scoop update ocrat`. Uninstall with `scoop uninstall ocrat`. App data stays in `%APPDATA%\js.ocrat.app`.
 
+If you prefer not to use Scoop, the NSIS installer `ocrat-<version>-win-x64-setup.exe` on the [releases page](https://github.com/ukarpenkov/ocrat/releases/latest) installs for all users and asks for administrator rights.
+
 ### macOS Apple Silicon
 
 ```bash
@@ -39,9 +41,9 @@ If Homebrew asks for trust, run `brew trust --cask ukarpenkov/ocrat/ocrat`.
 
 Open OCRat from **Applications**. The build is not notarized yet, so the first launch is blocked: click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to OCRat, confirm, then click **Open**.
 
-Update with `brew upgrade --cask ocrat`. Uninstall with `brew uninstall --cask ocrat`.
+Update with `brew upgrade --cask ocrat`. Uninstall with `brew uninstall --cask ocrat`; add `--zap` to remove app data too.
 
-The latest direct downloads are on the [releases page](https://github.com/ukarpenkov/ocrat/releases/latest).
+If you prefer a direct download, use `ocrat-<version>-mac-arm64.dmg` or the zipped `.app` on the [releases page](https://github.com/ukarpenkov/ocrat/releases/latest).
 
 ## Install
 
