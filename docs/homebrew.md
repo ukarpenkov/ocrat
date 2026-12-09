@@ -38,7 +38,7 @@ git tag vX.Y.Z
       │  собирает macOS и Windows, подписывает и нотаризует (если заданы секреты)
       ▼
 GitHub Release
-      │  DMG, zip, .exe, установщик, mac-manifest.json и сгенерированный ocrat.rb
+      │  DMG, zip, .exe, установщик, mac-manifest.json, win-manifest.json, ocrat.rb и ocrat.json
       ├──────────────► ukarpenkov/homebrew-ocrat/Casks/ocrat.rb   (сразу, через deploy key)
       │
       └──────────────► sync.yml в tap-репозитории                 (каждые 15 минут, если доступа нет)
@@ -47,6 +47,8 @@ GitHub Release
 В release workflow cask генерируется скриптом `packaging/homebrew.mjs` из `mac-manifest.json`: версия, `sha256` DMG и признак нотаризации берутся из собранного пакета. Поэтому отдельно поддерживать cask не нужно — он всегда соответствует последнему релизу.
 
 Если ни deploy key, ни `HOMEBREW_TAP_TOKEN` не заданы, релиз всё равно публикуется, а tap обновится на ближайшем запуске `sync.yml` (до 15 минут). С доступом обновление происходит в том же workflow сразу после публикации релиза.
+
+Windows-поставка через Scoop использует те же релизы и обновляется отдельно; macOS-путь она не меняет. Её устройство описано в [docs/windows.md](windows.md).
 
 ## Как выпустить версию
 

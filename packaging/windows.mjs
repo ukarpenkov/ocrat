@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ensureDir, firstExisting, readConfig, root, run } from "./common.mjs";
@@ -80,5 +81,19 @@ Section "Uninstall"
 SectionEnd
 `);
 run("makensis", [nsi]);
+
+const manifest = {
+  version,
+  zip: { file: path.basename(zip), sha256: sha256File(zip) },
+  setup: { file: path.basename(setup), sha256: sha256File(setup) }
+};
+const manifestPath = path.join(release, "win-manifest.json");
+fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
 console.log(zip);
 console.log(setup);
+console.log(manifestPath);
+
+function sha256File(file) {
+  return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}

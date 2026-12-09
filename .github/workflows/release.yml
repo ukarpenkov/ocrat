@@ -118,6 +118,26 @@ jobs:
       - run: npx neu update
       - run: npm run build
       - run: npm run package:win
+
+      - name: Verify the Windows manifest and hashes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $manifest = Get-Content dist/release/win-manifest.json -Raw | ConvertFrom-Json
+          $version = "$env:GITHUB_REF_NAME".TrimStart("v")
+          if ($manifest.version -ne $version) {
+            throw "win-manifest.json has version $($manifest.version), expected $version"
+          }
+          foreach ($asset in @($manifest.zip, $manifest.setup)) {
+            $file = Join-Path "dist/release" $asset.file
+            if (-not (Test-Path $file)) { throw "Missing $file" }
+            $actual = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $asset.sha256) {
+              throw "sha256 mismatch for $($asset.file): expected $($asset.sha256), got $actual"
+            }
+            Write-Host "$($asset.file): $actual"
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -140,6 +160,21 @@ jobs:
       - name: Generate the Homebrew cask
         run: node packaging/homebrew.mjs --manifest dist/release/mac-manifest.json --out dist/release/ocrat.rb
 
+      - name: Generate the Scoop manifest
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          test -f "dist/release/ocrat-${version}-win-x64.zip"
+          test -f "dist/release/ocrat-${version}-win-x64-setup.exe"
+          node packaging/scoop.mjs \
+            --manifest dist/release/win-manifest.json \
+            --out dist/release/ocrat.json
+          generated="$(node -p "require('./dist/release/ocrat.json').version")"
+          if [ "$generated" != "$version" ]; then
+            echo "ocrat.json has version ${generated}, expected ${version}" >&2
+            exit 1
+          fi
+
       - name: Check tap credentials
         id: tap
         env:
@@ -156,6 +191,24 @@ jobs:
           else
             echo "mode=none" >> "$GITHUB_OUTPUT"
             echo "No tap credentials: the tap will update on its scheduled sync." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check Scoop bucket credentials
+        id: scoop
+        env:
+          SCOOP_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          SCOOP_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${SCOOP_DEPLOY_KEY:-}" ]; then
+            echo "mode=deploy-key" >> "$GITHUB_OUTPUT"
+            echo "The Scoop bucket will be updated through the deploy key." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -n "${SCOOP_TOKEN:-}" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+            echo "The Scoop bucket will be updated through SCOOP_BUCKET_TOKEN." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "No Scoop bucket credentials: the bucket will update on its scheduled sync." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Publish the GitHub release
@@ -176,8 +229,10 @@ jobs:
             echo "- macOS Apple Silicon: DMG and a zipped .app"
             echo "- Windows x64: portable zip and an NSIS installer"
             echo "- Homebrew: \`brew install --cask ukarpenkov/ocrat/ocrat\`"
+            echo "- Scoop: \`scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat\` then \`scoop install ocrat\`"
             echo
             echo "${signing_note}"
+            echo "The Windows build is not code-signed. If SmartScreen appears on the first launch, use More info → Run anyway. See https://github.com/ukarpenkov/ocrat/blob/main/docs/windows.md."
           } > release-notes.md
           find dist/release -type f -print
           mapfile -t files < <(find dist/release -type f -print)
@@ -219,3 +274,48 @@ jobs:
           git commit -m "ocrat ${VERSION#v}"
           git push
           rm -f "$HOME/.ssh/ocrat_tap"
+
+      - name: Update the Scoop bucket
+        id: scoop_update
+        if: steps.scoop.outputs.mode != 'none'
+        continue-on-error: true
+        env:
+          SCOOP_MODE: ${{ steps.scoop.outputs.mode }}
+          SCOOP_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          SCOOP_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          BUCKET_DIR="$RUNNER_TEMP/scoop-ocrat"
+          if [ "$SCOOP_MODE" = "deploy-key" ]; then
+            install -m 700 -d "$HOME/.ssh"
+            printf '%s\n' "$SCOOP_DEPLOY_KEY" > "$HOME/.ssh/ocrat_scoop"
+            chmod 600 "$HOME/.ssh/ocrat_scoop"
+            trap 'rm -f "$HOME/.ssh/ocrat_scoop"' EXIT
+            ssh-keyscan -t ed25519 github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/ocrat_scoop -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+            BUCKET_URL="git@github.com:ukarpenkov/scoop-ocrat.git"
+            git clone --depth 1 "$BUCKET_URL" "$BUCKET_DIR"
+          else
+            AUTH="$(printf 'x-access-token:%s' "$SCOOP_TOKEN" | base64 | tr -d '\n')"
+            git -c "http.extraheader=AUTHORIZATION: basic $AUTH" \
+              clone --depth 1 https://github.com/ukarpenkov/scoop-ocrat.git "$BUCKET_DIR"
+            git -C "$BUCKET_DIR" config http.extraheader "AUTHORIZATION: basic $AUTH"
+          fi
+          mkdir -p "$BUCKET_DIR/bucket"
+          cp dist/release/ocrat.json "$BUCKET_DIR/bucket/ocrat.json"
+          cd "$BUCKET_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/ocrat.json
+          if git diff --cached --quiet; then
+            echo "The bucket already contains version ${VERSION#v}."
+            exit 0
+          fi
+          git commit -m "ocrat ${VERSION#v}"
+          git push
+
+      - name: Report the Scoop bucket fallback
+        if: steps.scoop.outputs.mode != 'none' && steps.scoop_update.outcome == 'failure'
+        run: |
+          echo "The Scoop bucket update failed; sync.yml in ukarpenkov/scoop-ocrat will retry within 15 minutes." >> "$GITHUB_STEP_SUMMARY"
