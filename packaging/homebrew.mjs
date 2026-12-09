@@ -33,7 +33,7 @@ const notarized = args.notarized === undefined ? Boolean(manifest?.notarized) : 
 const template = fs.readFileSync(path.join(root, "packaging", "homebrew", "ocrat.rb.tmpl"), "utf8");
 const caveats = notarized
   ? ""
-  : '\n  caveats "Not notarized by Apple; allow it in System Settings > Privacy & Security."';
+  : '\n  caveats "Not notarized by Apple. First launch: System Settings > Privacy & Security > Open Anyway."';
 
 const cask = template
   .replaceAll("__VERSION__", () => version)
