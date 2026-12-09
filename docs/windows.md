@@ -242,18 +242,19 @@ gh secret set SCOOP_BUCKET_TOKEN --repo ukarpenkov/ocrat
 
 1. скачивает zip и setup последнего релиза, пересчитывает SHA-256, собирает `win-manifest.json` и генерирует `ocrat.json`;
 2. сверяет версию, URL и hash с живым `bucket/ocrat.json` из `ukarpenkov/scoop-ocrat`;
-3. ставит Scoop в профиль пользователя, создаёт локальный bucket и запускает `checkver.ps1`;
-4. выполняет `scoop install ocrat`, проверяет версию, наличие обоих `.exe`, shim и ярлыка;
+3. ставит Scoop в профиль пользователя, выполняет `scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat` и запускает `checkver.ps1`;
+4. выполняет `scoop install ocrat` из этого bucket, проверяет версию, наличие обоих `.exe`, shim и ярлыка;
 5. запускает `ocrat-ocr.exe` на тестовом изображении и проверяет, что адаптер отвечает JSON (`text` или `error`);
 6. выполняет `scoop uninstall ocrat` и проверяет, что shim, ярлык и каталог приложения удалены;
 7. ставит 1.5.0, подменяет манифест на последнюю версию и проверяет `scoop update ocrat` до 2.0.0, затем снова удаляет.
 
-Прогон [Scoop на `windows-2022`](https://github.com/ukarpenkov/ocrat/actions/runs/48417248024) для PR #1 завершился успешно. Что в нём проверено:
+Прогон [Scoop на `windows-2022`](https://github.com/ukarpenkov/ocrat/actions/runs/48417944914) для PR #1 завершился успешно. Что в нём проверено:
 
 - JSON `bucket/ocrat.json` и сгенерированного `ocrat.json` разбирается;
 - SHA-256 zip, скачанного из GitHub Release, совпадает с `win-manifest.json` и с живым bucket-манифестом: `d22e2d33821155b6161f92d0bb1af39312ce8c80d71affaa4de20fe2d26e7ba4`;
+- `scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat` клонирует репозиторий и видит `bucket/ocrat.json`;
 - `checkver.ps1` вывел `ocrat: 2.0.0`;
-- `scoop install ocrat` поставил 2.0.0, Scoop проверил hash (`Checking hash ... OK`), создал shim и ярлык; оба `.exe` лежат в `%USERPROFILE%\scoop\apps\ocrat\current`;
+- `scoop install ocrat` из этого bucket поставил 2.0.0, Scoop проверил hash (`Checking hash ... OK`), создал shim и ярлык; оба `.exe` лежат в `%USERPROFILE%\scoop\apps\ocrat\current`;
 - `ocrat-ocr.exe` запускается рядом с `ocrat.exe` и отвечает валидным JSON; на runner без русского OCR-пакета это `{"error":"language-missing"}`, после ответа процесс завершается с кодом `-1073741819`. Workflow логирует это как предупреждение, потому что ответ уже получен; установку и целостность файлов это не затрагивает;
 - `scoop uninstall ocrat` удалил shim, ярлык и каталог приложения;
 - установка 1.5.0, затем `scoop update ocrat` после замены манифеста: Scoop скачал 2.0.0, проверил hash, обновил shim и ярлык; повторный `scoop uninstall ocrat` удалил всё, включая старую версию 1.5.0.
