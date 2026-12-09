@@ -155,10 +155,22 @@ jobs:
           $image = Join-Path $env:GITHUB_WORKSPACE "resources\icons\appIcon.png"
           if (-not (Test-Path $image)) { throw "Missing the test image." }
           $request = '{"image":"' + ($image -replace '\\', '\\\\') + '"}'
-          $response = @($request | & (Join-Path $appDir "ocrat-ocr.exe") 2>&1)
-          $response | ForEach-Object { Write-Host $_ }
-          if ($LASTEXITCODE -ne 0) { throw "ocrat-ocr.exe failed with exit code $LASTEXITCODE" }
-          $parsed = ($response -join "") | ConvertFrom-Json
+          $requestFile = Join-Path $env:RUNNER_TEMP "adapter-request.json"
+          $stdoutFile = Join-Path $env:RUNNER_TEMP "adapter-stdout.json"
+          $stderrFile = Join-Path $env:RUNNER_TEMP "adapter-stderr.txt"
+          Set-Content -Path $requestFile -Value $request -Encoding utf8NoBOM
+          $adapter = Start-Process -FilePath (Join-Path $appDir "ocrat-ocr.exe") `
+            -RedirectStandardInput $requestFile `
+            -RedirectStandardOutput $stdoutFile `
+            -RedirectStandardError $stderrFile `
+            -Wait -PassThru -NoNewWindow
+          Write-Host "ocrat-ocr.exe exit code $($adapter.ExitCode)"
+          Get-Content $stdoutFile -Raw | Write-Host
+          Get-Content $stderrFile -Raw | Write-Host
+          if ($adapter.ExitCode -ne 0) { throw "ocrat-ocr.exe failed with exit code $($adapter.ExitCode)" }
+          $raw = Get-Content $stdoutFile -Raw
+          if ([string]::IsNullOrWhiteSpace($raw)) { throw "ocrat-ocr.exe returned no output." }
+          $parsed = $raw.Trim() | ConvertFrom-Json
           if ($null -eq $parsed.text -and $null -eq $parsed.error) {
             throw "ocrat-ocr.exe returned neither text nor error."
           }
