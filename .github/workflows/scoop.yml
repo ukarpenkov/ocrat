@@ -124,9 +124,12 @@ jobs:
           $ErrorActionPreference = "Stop"
           $assets = Join-Path $env:RUNNER_TEMP "assets"
           $win = Get-Content (Join-Path $assets "win-manifest.json") -Raw | ConvertFrom-Json
+          scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop bucket add failed with exit code $LASTEXITCODE" }
           $bucket = Join-Path $env:USERPROFILE "scoop\buckets\ocrat\bucket"
-          New-Item -ItemType Directory -Force -Path $bucket | Out-Null
-          Copy-Item (Join-Path $assets "bucket\ocrat.json") (Join-Path $bucket "ocrat.json") -Force
+          if (-not (Test-Path (Join-Path $bucket "ocrat.json"))) {
+            throw "The cloned bucket has no bucket\ocrat.json."
+          }
 
           $checkver = Join-Path $env:USERPROFILE "scoop\apps\scoop\current\bin\checkver.ps1"
           $output = & $checkver -App ocrat -Dir $bucket *>&1
@@ -185,6 +188,9 @@ jobs:
             throw "The OCRat app directory was left after uninstall."
           }
 
+          scoop bucket rm ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop bucket rm failed with exit code $LASTEXITCODE" }
+
       - name: Test scoop update ocrat
         shell: pwsh
         env:
@@ -217,6 +223,7 @@ jobs:
           node packaging/scoop.mjs --manifest (Join-Path $oldDir "win-manifest.json") --out $oldOut
 
           $bucket = Join-Path $env:USERPROFILE "scoop\buckets\ocrat\bucket"
+          New-Item -ItemType Directory -Force -Path $bucket | Out-Null
           Copy-Item $oldOut (Join-Path $bucket "ocrat.json") -Force
           scoop install ocrat
           if ($LASTEXITCODE -ne 0) { throw "scoop install $oldVersion failed with exit code $LASTEXITCODE" }
