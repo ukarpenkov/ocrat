@@ -18,6 +18,15 @@ brew install --cask ukarpenkov/ocrat/ocrat
 
 The cask lives in [ukarpenkov/homebrew-ocrat](https://github.com/ukarpenkov/homebrew-ocrat). Updates, uninstall, and the release automation are described in [docs/homebrew.md](docs/homebrew.md).
 
+The build is ad-hoc signed and not notarized yet, so macOS blocks the first launch. Open OCRat once, then allow it:
+
+1. Click **Done**, not **Move to Trash**.
+2. Open **System Settings → Privacy & Security**.
+3. In the **Security** section, click **Open Anyway** next to OCRat.
+4. Confirm with Touch ID or your password, then click **Open**.
+
+The app opens normally after that. A later `brew upgrade` may ask again until the build is notarized.
+
 ### Direct download
 
 [Latest release](https://github.com/ukarpenkov/ocrat/releases/latest)
