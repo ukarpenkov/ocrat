@@ -103,6 +103,8 @@ npm run homebrew:cask
 ruby -c dist/release/ocrat.rb
 ```
 
+Файл `dist/release/ocrat.rb` относится к локальной сборке. В tap попадает cask, сгенерированный в release workflow из опубликованного релиза, а не этот локальный файл.
+
 Полная проверка запускается для cask из tap (audit не принимает путь к файлу):
 
 ```bash
