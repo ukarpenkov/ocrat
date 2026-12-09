@@ -117,6 +117,16 @@ gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo ukarpenkov/ocrat < ocrat_tap
 
 После добавления секретов из [docs/signing.md](signing.md) следующий релиз будет подписан и нотаризован, `caveats` исчезнет, а Gatekeeper перестанет мешать запуску.
 
+Первый запуск без нотаризации:
+
+1. Открыть OCRat из Applications; macOS скажет, что не может проверить приложение.
+2. Нажать «Done», не «Move to Trash».
+3. Открыть System Settings → Privacy & Security.
+4. В разделе Security нажать «Open Anyway» рядом с ocrat.
+5. Подтвердить Touch ID или паролем и нажать «Open».
+
+После этого приложение запускается. Следующее обновление через `brew upgrade` может спросить снова, пока сборка не нотаризована.
+
 `--no-quarantine` в Homebrew 7 больше не существует, поэтому обойти проверку флагом нельзя.
 
 ## Локальная проверка cask
