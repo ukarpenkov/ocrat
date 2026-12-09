@@ -75,6 +75,12 @@ scoop uninstall ocrat
 Remove-Item -Recurse -Force "$env:APPDATA\js.ocrat.app"
 ```
 
+Scoop может хранить скачанный zip в своём кэше. Удалить именно этот файл:
+
+```powershell
+scoop cache rm ocrat
+```
+
 ## Где лежат данные
 
 | Что | Путь |
@@ -281,5 +287,5 @@ Scoop-путь не пишет в `Program Files` или `HKLM` и не уста
 ## Связанные документы
 
 - [README.md](../README.md) — установка и сборка.
-- [docs/homebrew.md](homebrew.md) — macOS-поставка не менялась.
+- [docs/homebrew.md](homebrew.md) — macOS-поставка через Homebrew.
 - [docs/signing.md](signing.md) — подпись macOS.
