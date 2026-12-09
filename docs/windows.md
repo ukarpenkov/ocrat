@@ -13,7 +13,19 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
 ```
 
-Затем две команды:
+Scoop хранит сторонние bucket в Git-репозиториях, а в чистой Windows 11 Git нет. Один раз поставьте его через Scoop — тоже в профиль пользователя, без администратора:
+
+```powershell
+scoop install git
+```
+
+Без Git команда добавления bucket завершается ошибкой:
+
+```text
+ERROR Git is required for buckets. Run 'scoop install git' and try again.
+```
+
+Затем две команды установки OCRat:
 
 ```powershell
 scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat
@@ -76,7 +88,7 @@ Remove-Item -Recurse -Force "$env:APPDATA\js.ocrat.app"
 
 `%APPDATA%\js.ocrat.app` — системный каталог данных Neutralino (`dataLocation: "system"`, `storageLocation: "system"`), поэтому он не зависит от версии приложения и переживает `scoop update`. Временный файл изображения удаляется после распознавания; после аварийного завершения в `%TEMP%\ocrat` может остаться файл `frame-<uuid>.tmp`.
 
-Права администратора не нужны: Scoop ставит приложение в профиль пользователя и не пишет в `Program Files` или `HKLM`. Не используйте `scoop install -g`: глобальная установка как раз требует прав администратора.
+Права администратора не нужны: Scoop ставит приложение в профиль пользователя и не пишет в `Program Files` или `HKLM`. Не используйте `scoop install -g`: глобальная установка как раз требует прав администратора. NSIS-установщик `ocrat-<version>-win-x64-setup.exe` — отдельный путь для прямой загрузки: он запрашивает администратора и ставит программу в `Program Files`; Scoop его не использует.
 
 ## Первый запуск и SmartScreen
 
@@ -148,6 +160,34 @@ node packaging/scoop.mjs --manifest dist/release/win-manifest.json --out dist/re
 Get-Content dist/release/ocrat.json -Raw | ConvertFrom-Json
 ```
 
+Проверить версию в установленном bucket:
+
+```powershell
+& "$env:USERPROFILE\scoop\apps\scoop\current\bin\checkver.ps1" `
+  -App ocrat `
+  -Dir "$env:USERPROFILE\scoop\buckets\ocrat\bucket"
+```
+
+В текущем Scoop нет команды `scoop checkver`: это отдельный скрипт `bin/checkver.ps1`, CI вызывает его так же. Ожидаемый вывод для 2.0.0:
+
+```text
+ocrat: 2.0.0
+```
+
+Проверить hash zip из bucket-манифеста:
+
+```powershell
+$manifest = Invoke-RestMethod https://raw.githubusercontent.com/ukarpenkov/scoop-ocrat/main/bucket/ocrat.json
+$version = $manifest.version
+$url = "https://github.com/ukarpenkov/ocrat/releases/download/v$version/ocrat-$version-win-x64.zip"
+$zip = Join-Path $env:TEMP "ocrat-$version-win-x64.zip"
+Invoke-WebRequest -Uri $url -OutFile $zip
+(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$manifest.architecture.'64bit'.hash
+```
+
+Обе строки должны совпадать.
+
 ### Секреты
 
 Release workflow предпочитает deploy key, затем fine-grained token, затем ничего.
@@ -208,22 +248,25 @@ gh secret set SCOOP_BUCKET_TOKEN --repo ukarpenkov/ocrat
 6. выполняет `scoop uninstall ocrat` и проверяет, что shim, ярлык и каталог приложения удалены;
 7. ставит 1.5.0, подменяет манифест на последнюю версию и проверяет `scoop update ocrat` до 2.0.0, затем снова удаляет.
 
-Что проверено на Windows Server 2022 в CI:
+Прогон [Scoop на `windows-2022`](https://github.com/ukarpenkov/ocrat/actions/runs/48417248024) для PR #1 завершился успешно. Что в нём проверено:
 
-- синтаксис `bucket/ocrat.json` и `ocrat.json` из релиза;
-- совпадение SHA-256 zip с релизом и с bucket-манифестом;
-- `checkver.ps1` видит версию;
-- установка, обновление и удаление через Scoop, отсутствие shim/ярлыка/каталога после удаления;
-- `ocrat-ocr.exe` запускается рядом с `ocrat.exe` и отвечает валидным JSON.
+- JSON `bucket/ocrat.json` и сгенерированного `ocrat.json` разбирается;
+- SHA-256 zip, скачанного из GitHub Release, совпадает с `win-manifest.json` и с живым bucket-манифестом: `d22e2d33821155b6161f92d0bb1af39312ce8c80d71affaa4de20fe2d26e7ba4`;
+- `checkver.ps1` вывел `ocrat: 2.0.0`;
+- `scoop install ocrat` поставил 2.0.0, Scoop проверил hash (`Checking hash ... OK`), создал shim и ярлык; оба `.exe` лежат в `%USERPROFILE%\scoop\apps\ocrat\current`;
+- `ocrat-ocr.exe` запускается рядом с `ocrat.exe` и отвечает валидным JSON; на runner без русского OCR-пакета это `{"error":"language-missing"}`, после ответа процесс завершается с кодом `-1073741819`. Workflow логирует это как предупреждение, потому что ответ уже получен; установку и целостность файлов это не затрагивает;
+- `scoop uninstall ocrat` удалил shim, ярлык и каталог приложения;
+- установка 1.5.0, затем `scoop update ocrat` после замены манифеста: Scoop скачал 2.0.0, проверил hash, обновил shim и ярлык; повторный `scoop uninstall ocrat` удалил всё, включая старую версию 1.5.0.
 
 Что **не проверено** в рамках этой задачи:
 
 - интерактивная установка на чистой Windows 11 x64 у обычного пользователя;
 - появление SmartScreen и его текст на чистой Windows 11 x64;
-- запуск GUI и реальное распознавание текста (в CI адаптер может вернуть `error: language-missing`, если на runner нет русского OCR-пакета);
-- установка под учётной записью без прав администратора (CI использует `runneradmin`; отсутствие elevation проверено структурно: нет `-g`, установка идёт в профиль).
+- запуск GUI и реальное распознавание текста (в CI адаптер вернул `error: language-missing`, потому что на runner нет русского OCR-пакета);
+- установка под учётной записью без прав администратора: CI использует `runneradmin`. Структурно elevation не требуется — в манифесте нет `-g`, `installer` и `post_install`, Scoop пишет в `%USERPROFILE%\scoop`, — но отдельного прогона под non-admin пользователем не было;
+- сценарий «чистая Windows без Git»: CI-runner уже содержит Git, поэтому `scoop install git` не проверялся в живом прогоне. Необходимость шага следует из кода Scoop: `add_bucket` без Git завершается ошибкой `Git is required for buckets`.
 
-Отдельно проверено, что в Windows-профиле нет `Program Files`, `HKLM` и служб: Scoop-путь работает только с `%USERPROFILE%\scoop` и `%APPDATA%\js.ocrat.app`.
+Scoop-путь не пишет в `Program Files` или `HKLM` и не устанавливает службы: по логам CI установка идёт в `C:\Users\runneradmin\scoop`, данные приложения — в `%APPDATA%\js.ocrat.app`.
 
 ## Ограничения
 

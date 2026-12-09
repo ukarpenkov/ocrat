@@ -36,12 +36,20 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
 ```
 
+Scoop uses Git for custom buckets, and a clean Windows 11 does not include Git. Install it once, also per-user:
+
+```powershell
+scoop install git
+```
+
 Then:
 
 ```powershell
 scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat
 scoop install ocrat
 ```
+
+Without Git, `scoop bucket add` stops with `ERROR Git is required for buckets. Run 'scoop install git' and try again.`
 
 Open OCRat from the Start menu → **Scoop Apps** → **OCRat**, or run `ocrat`.
 
