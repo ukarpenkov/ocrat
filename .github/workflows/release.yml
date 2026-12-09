@@ -156,7 +156,7 @@ jobs:
           if [ "$notarized" = "true" ]; then
             signing_note="The macOS build is signed with a Developer ID and notarized by Apple."
           else
-            signing_note="The macOS build is not notarized: Gatekeeper asks for confirmation on the first launch. See docs/signing.md."
+            signing_note="The macOS build is not notarized: Gatekeeper asks for confirmation on the first launch. See https://github.com/ukarpenkov/ocrat/blob/main/docs/signing.md."
           fi
           {
             echo "ocrat ${version}"

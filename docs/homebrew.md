@@ -101,7 +101,13 @@ npm run build
 npm run package:mac
 npm run homebrew:cask
 ruby -c dist/release/ocrat.rb
-brew audit --cask --new --online dist/release/ocrat.rb
+```
+
+Полная проверка запускается для cask из tap (audit не принимает путь к файлу):
+
+```bash
+brew trust --cask ukarpenkov/ocrat/ocrat   # один раз
+brew audit --cask --new ukarpenkov/ocrat/ocrat
 ```
 
 `brew audit --new` включает проверку Gatekeeper и будет ругаться, пока сборка не нотаризована. Для cask в своём tap это ожидаемо; для официального `homebrew/cask` — блокер.
@@ -115,4 +121,4 @@ brew audit --cask --new --online dist/release/ocrat.rb
 - `zap` (в шаблоне уже есть);
 - notability: 225 звёзд, 90 форков или 90 watchers при подаче автором; 75/30/30 при подаче со стороны. Репозиторий младше 30 дней обычно не рассматривают.
 
-Процесс: форк `Homebrew/homebrew-cask`, файл `Casks/o/ocrat.rb`, `brew audit --cask --new --online`, `brew style --fix --cask`, PR. CI прогоняет установку и удаление.
+Процесс: форк `Homebrew/homebrew-cask`, файл `Casks/o/ocrat.rb`, `brew audit --cask --new --online ocrat`, `brew style --fix --cask ocrat`, PR. CI прогоняет установку и удаление.
