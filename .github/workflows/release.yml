@@ -229,7 +229,7 @@ jobs:
             echo "- macOS Apple Silicon: DMG and a zipped .app"
             echo "- Windows x64: portable zip and an NSIS installer"
             echo "- Homebrew: \`brew install --cask ukarpenkov/ocrat/ocrat\`"
-            echo "- Scoop: \`scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat\` then \`scoop install ocrat\`"
+            echo "- Scoop: \`scoop install git\` once, then \`scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat\` and \`scoop install ocrat\`"
             echo
             echo "${signing_note}"
             echo "The Windows build is not code-signed. If SmartScreen appears on the first launch, use More info → Run anyway. See https://github.com/ukarpenkov/ocrat/blob/main/docs/windows.md."
