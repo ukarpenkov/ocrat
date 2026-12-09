@@ -38,7 +38,7 @@ scoop install ocrat
 scoop list ocrat
 ```
 
-В колонке `Version` должна быть версия из `bucket/ocrat.json`, например `2.0.0`.
+В колонке `Version` должна быть версия из `bucket/ocrat.json`, например `2.0.1`.
 
 Открыть программу можно из меню «Пуск» → **Scoop Apps** → **OCRat** или командой:
 
@@ -140,18 +140,18 @@ git tag vX.Y.Z
                     каждые 15 минут, если доступа нет
 ```
 
-`win-manifest.json` для версии 2.0.0:
+`win-manifest.json` для версии 2.0.1:
 
 ```json
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "zip": {
-    "file": "ocrat-2.0.0-win-x64.zip",
-    "sha256": "d22e2d33821155b6161f92d0bb1af39312ce8c80d71affaa4de20fe2d26e7ba4"
+    "file": "ocrat-2.0.1-win-x64.zip",
+    "sha256": "0a774b46ba029efad031a2bb5cc09dda92abb488cf373542440890b50f960c54"
   },
   "setup": {
-    "file": "ocrat-2.0.0-win-x64-setup.exe",
-    "sha256": "b05c10d93379e646a367dbed415096548873340cd940fb174627fc8e03cab4d1"
+    "file": "ocrat-2.0.1-win-x64-setup.exe",
+    "sha256": "b6a557a1845c3488f5fce2a059a20d19b67640f7f9a191ac7f38b283a8d01a6b"
   }
 }
 ```
@@ -174,10 +174,10 @@ Get-Content dist/release/ocrat.json -Raw | ConvertFrom-Json
   -Dir "$env:USERPROFILE\scoop\buckets\ocrat\bucket"
 ```
 
-В текущем Scoop нет команды `scoop checkver`: это отдельный скрипт `bin/checkver.ps1`, CI вызывает его так же. Ожидаемый вывод — версия из `bucket/ocrat.json`; для релиза 2.0.0 это:
+В текущем Scoop нет команды `scoop checkver`: это отдельный скрипт `bin/checkver.ps1`, CI вызывает его так же. Ожидаемый вывод — версия из `bucket/ocrat.json`; для релиза 2.0.1 это:
 
 ```text
-ocrat: 2.0.0
+ocrat: 2.0.1
 ```
 
 Проверить hash zip из bucket-манифеста:
@@ -252,18 +252,20 @@ gh secret set SCOOP_BUCKET_TOKEN --repo ukarpenkov/ocrat
 4. выполняет `scoop install ocrat` из этого bucket, проверяет версию, наличие обоих `.exe`, shim и ярлыка;
 5. запускает `ocrat-ocr.exe` на тестовом изображении и проверяет, что адаптер отвечает JSON (`text` или `error`);
 6. выполняет `scoop uninstall ocrat` и проверяет, что shim, ярлык и каталог приложения удалены;
-7. ставит 1.5.0 из локального bucket, подменяет манифест на последнюю версию и проверяет `scoop update ocrat` до 2.0.0, затем снова удаляет.
+7. ставит 1.5.0 из локального bucket, подменяет манифест на последнюю версию и проверяет `scoop update ocrat` до 2.0.1, затем снова удаляет.
 
-Прогон [Scoop на `windows-2022`](https://github.com/ukarpenkov/ocrat/actions/runs/48417944914) для PR #1 завершился успешно. Что в нём проверено:
+Полный релиз 2.0.1 ([run 48421070111](https://github.com/ukarpenkov/ocrat/actions/runs/48421070111)) прошёл: macOS и Windows jobs успешны, релиз опубликован, Homebrew cask и Scoop bucket обновлены автоматически (`f7306ff` в tap, `d25a950` в bucket). После релиза прогон [Scoop на `windows-2022`](https://github.com/ukarpenkov/ocrat/actions/runs/48423198107) проверил 2.0.1:
 
 - JSON `bucket/ocrat.json` и сгенерированного `ocrat.json` разбирается;
-- SHA-256 zip, скачанного из GitHub Release, совпадает с `win-manifest.json` и с живым bucket-манифестом: `d22e2d33821155b6161f92d0bb1af39312ce8c80d71affaa4de20fe2d26e7ba4`;
+- SHA-256 zip, скачанного из GitHub Release, совпадает с `win-manifest.json` и с живым bucket-манифестом: `0a774b46ba029efad031a2bb5cc09dda92abb488cf373542440890b50f960c54`;
 - `scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat` клонирует репозиторий и видит `bucket/ocrat.json`;
-- `checkver.ps1` вывел `ocrat: 2.0.0`;
-- `scoop install ocrat` из этого bucket поставил 2.0.0, Scoop проверил hash (`Checking hash ... OK`), создал shim и ярлык; оба `.exe` лежат в `%USERPROFILE%\scoop\apps\ocrat\current`;
+- `checkver.ps1` вывел `ocrat: 2.0.1`;
+- `scoop install ocrat` из этого bucket поставил 2.0.1, Scoop проверил hash (`Checking hash ... OK`), создал shim и ярлык; оба `.exe` лежат в `%USERPROFILE%\scoop\apps\ocrat\current`;
 - `ocrat-ocr.exe` запускается рядом с `ocrat.exe` и отвечает валидным JSON; на runner без русского OCR-пакета это `{"error":"language-missing"}`, после ответа процесс завершается с кодом `-1073741819`. Workflow логирует это как предупреждение, потому что ответ уже получен; установку и целостность файлов это не затрагивает;
 - `scoop uninstall ocrat` удалил shim, ярлык и каталог приложения;
-- установка 1.5.0, затем `scoop update ocrat` после замены манифеста: Scoop скачал 2.0.0, проверил hash, обновил shim и ярлык; повторный `scoop uninstall ocrat` удалил всё, включая старую версию 1.5.0.
+- установка 1.5.0, затем `scoop update ocrat` после замены манифеста: Scoop скачал 2.0.1, проверил hash, обновил shim и ярлык; повторный `scoop uninstall ocrat` удалил всё, включая старую версию 1.5.0.
+
+На macOS cask 2.0.1 проверен через `brew fetch --cask ukarpenkov/ocrat/ocrat` (Homebrew сверил `sha256` DMG) и `brew upgrade --cask ukarpenkov/ocrat/ocrat`: установлено приложение 2.0.1, `CFBundleShortVersionString` равен `2.0.1`. Подпись остаётся ad-hoc, поэтому первый запуск всё ещё требует **Open Anyway**.
 
 Что **не проверено** в рамках этой задачи:
 

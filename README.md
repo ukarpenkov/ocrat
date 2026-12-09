@@ -35,6 +35,8 @@ Update with `scoop update` and `scoop update ocrat`. Uninstall with `scoop unins
 brew install --cask ukarpenkov/ocrat/ocrat
 ```
 
+If Homebrew asks for trust, run `brew trust --cask ukarpenkov/ocrat/ocrat`.
+
 Open OCRat from **Applications**. The build is not notarized yet, so the first launch is blocked: click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** next to OCRat, confirm, then click **Open**.
 
 Update with `brew upgrade --cask ocrat`. Uninstall with `brew uninstall --cask ocrat`.

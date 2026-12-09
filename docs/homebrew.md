@@ -50,6 +50,8 @@ GitHub Release
 
 Windows-поставка через Scoop использует те же релизы и обновляется отдельно; macOS-путь она не меняет. Её устройство описано в [docs/windows.md](windows.md).
 
+Релиз 2.0.1 обновил cask в tap автоматически. На macOS установка 2.0.1 проверена через `brew fetch --cask ukarpenkov/ocrat/ocrat` и `brew upgrade --cask ukarpenkov/ocrat/ocrat`.
+
 ## Как выпустить версию
 
 1. Поднять версию сразу в двух местах:
