@@ -111,6 +111,8 @@ gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo ukarpenkov/ocrat < ocrat_tap
 
 Пока в репозитории не заданы секреты Developer ID, релиз собирается с ad-hoc подписью. Homebrew навешивает на скачанный cask карантин, поэтому при первом запуске macOS покажет предупреждение, а пользователю придётся открыть System Settings → Privacy & Security → Open Anyway. В этом случае в cask автоматически добавляется `caveats` с этой инструкцией.
 
+Нотаризация не нужна для существования tap: cask ставится и без неё, а `caveats` объясняет первый запуск. Она улучшает первый запуск и снимает предупреждение Gatekeeper, но не влияет на то, найдёт ли Homebrew cask и совпадёт ли `sha256`.
+
 После добавления секретов из [docs/signing.md](signing.md) следующий релиз будет подписан и нотаризован, `caveats` исчезнет, а Gatekeeper перестанет мешать запуску.
 
 `--no-quarantine` в Homebrew 7 больше не существует, поэтому обойти проверку флагом нельзя.
@@ -129,11 +131,20 @@ ruby -c dist/release/ocrat.rb
 Полная проверка запускается для cask из tap (audit не принимает путь к файлу):
 
 ```bash
+brew tap ukarpenkov/ocrat
 brew trust --cask ukarpenkov/ocrat/ocrat   # один раз
+brew style --cask ukarpenkov/ocrat/ocrat
+brew livecheck --cask ukarpenkov/ocrat/ocrat
+brew fetch --cask ukarpenkov/ocrat/ocrat
 brew audit --cask --new ukarpenkov/ocrat/ocrat
 ```
 
-`brew audit --new` включает проверку Gatekeeper и будет ругаться, пока сборка не нотаризована. Для cask в своём tap это ожидаемо; для официального `homebrew/cask` — блокер.
+На ad-hoc сборке 2.0.0 `style`, `livecheck` и `fetch` проходят: стиль чистый, livecheck видит 2.0.0, `sha256` скачанного DMG совпадает с cask. `audit --new` падает ровно на двух пунктах:
+
+- `Signature verification failed` — следствие отсутствия нотаризации;
+- `GitHub repository not notable enough (<30 forks, <30 watchers and <75 stars)` — notability для официального репозитория.
+
+Оба пункта не мешают установке из своего tap: Homebrew не ревьюит сторонние tap и не требует прохождения audit. Красный audit — индикатор готовности к `homebrew/cask`, а не поломка tap. Подпись лечится сертификатом Developer ID, notability — ростом проекта; это независимые блокеры, и второй не исчезнет после нотаризации.
 
 ## Официальный homebrew/cask
 
