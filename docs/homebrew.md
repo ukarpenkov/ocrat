@@ -14,6 +14,8 @@ Cask лежит в репозитории [ukarpenkov/homebrew-ocrat](https://gi
 brew trust --cask ukarpenkov/ocrat/ocrat
 ```
 
+`ukarpenkov/ocrat` — это tap, а не cask. Homebrew требует три части — `user/tap/cask`, поэтому `brew install --cask ukarpenkov/ocrat` не сработает (`Invalid cask name`). Двойное `ocrat` здесь нормально: tap `ukarpenkov/ocrat` плюс cask `ocrat`.
+
 Если приложение уже лежит в `/Applications` из ручной установки, `brew` не станет перезаписывать его: `It seems there is already an App at '/Applications/ocrat.app'`. Удалите старую копию или поставьте с `--force`.
 
 Обновление и удаление:
