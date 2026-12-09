@@ -14,6 +14,8 @@ Cask лежит в репозитории [ukarpenkov/homebrew-ocrat](https://gi
 brew trust --cask ukarpenkov/ocrat/ocrat
 ```
 
+Если приложение уже лежит в `/Applications` из ручной установки, `brew` не станет перезаписывать его: `It seems there is already an App at '/Applications/ocrat.app'`. Удалите старую копию или поставьте с `--force`.
+
 Обновление и удаление:
 
 ```bash
