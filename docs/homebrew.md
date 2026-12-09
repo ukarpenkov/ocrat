@@ -35,14 +35,14 @@ git tag vX.Y.Z
       ▼
 GitHub Release
       │  DMG, zip, .exe, установщик, mac-manifest.json и сгенерированный ocrat.rb
-      ├──────────────► ukarpenkov/homebrew-ocrat/Casks/ocrat.rb   (сразу, если задан HOMEBREW_TAP_TOKEN)
+      ├──────────────► ukarpenkov/homebrew-ocrat/Casks/ocrat.rb   (сразу, через deploy key)
       │
-      └──────────────► sync.yml в tap-репозитории                 (каждые 15 минут, если токена нет)
+      └──────────────► sync.yml в tap-репозитории                 (каждые 15 минут, если доступа нет)
 ```
 
 В release workflow cask генерируется скриптом `packaging/homebrew.mjs` из `mac-manifest.json`: версия, `sha256` DMG и признак нотаризации берутся из собранного пакета. Поэтому отдельно поддерживать cask не нужно — он всегда соответствует последнему релизу.
 
-Если `HOMEBREW_TAP_TOKEN` не задан, релиз всё равно публикуется, а tap обновится на ближайшем запуске `sync.yml` (до 15 минут). С токеном обновление происходит в том же workflow сразу после публикации релиза.
+Если ни deploy key, ни `HOMEBREW_TAP_TOKEN` не заданы, релиз всё равно публикуется, а tap обновится на ближайшем запуске `sync.yml` (до 15 минут). С доступом обновление происходит в том же workflow сразу после публикации релиза.
 
 ## Как выпустить версию
 
@@ -77,14 +77,35 @@ GitHub Release
    brew upgrade --cask ocrat
    ```
 
-## Настройка мгновенного обновления tap
+## Мгновенное обновление tap
+
+Сейчас настроен deploy key: публичная часть добавлена в `homebrew-ocrat` с правом записи, приватная лежит в секрете `HOMEBREW_TAP_DEPLOY_KEY` репозитория `ocrat`. Release workflow клонирует tap по SSH и обновляет cask сразу после публикации релиза.
+
+Альтернатива — fine-grained PAT:
 
 1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens.
 2. Repository access: только `ukarpenkov/homebrew-ocrat`.
 3. Permissions: `Contents` — Read and write.
 4. В репозитории `ocrat` → Settings → Secrets and variables → Actions → New repository secret: имя `HOMEBREW_TAP_TOKEN`, значение — токен.
 
-До добавления токена работает резервная синхронизация по расписанию в tap-репозитории. Ей не нужен доступ к `ocrat`: она читает публичный релиз через `gh api` и коммитит cask сама.
+Если заданы оба, workflow предпочитает deploy key. Если нет ни одного, cask обновляет `sync.yml` в tap-репозитории по расписанию: он читает публичный релиз через `gh api` и коммитит cask сам.
+
+Ротация deploy key:
+
+```bash
+gh api repos/ukarpenkov/homebrew-ocrat/keys
+# удалить старый ключ
+gh api -X DELETE repos/ukarpenkov/homebrew-ocrat/keys/<id>
+
+ssh-keygen -t ed25519 -N "" -C "ocrat release workflow" -f ocrat_tap
+gh api -X POST repos/ukarpenkov/homebrew-ocrat/keys \
+  -f title="ocrat release workflow" \
+  -f key="$(cat ocrat_tap.pub)" \
+  -F read_only=false
+gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo ukarpenkov/ocrat < ocrat_tap
+```
+
+Приватный ключ и PAT дают право записи в репозиторий, из которого пользователи ставят приложение. Не пересылай их в чат и не коммить; при утечке отзывай сразу.
 
 ## Подпись
 

@@ -140,17 +140,22 @@ jobs:
       - name: Generate the Homebrew cask
         run: node packaging/homebrew.mjs --manifest dist/release/mac-manifest.json --out dist/release/ocrat.rb
 
-      - name: Check the tap token
+      - name: Check tap credentials
         id: tap
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
         run: |
           set -euo pipefail
-          if [ -n "${TAP_TOKEN:-}" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          if [ -n "${TAP_DEPLOY_KEY:-}" ]; then
+            echo "mode=deploy-key" >> "$GITHUB_OUTPUT"
+            echo "The tap will be updated through the deploy key." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -n "${TAP_TOKEN:-}" ]; then
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+            echo "The tap will be updated through HOMEBREW_TAP_TOKEN." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "HOMEBREW_TAP_TOKEN is not configured: the tap will update on its scheduled sync." >> "$GITHUB_STEP_SUMMARY"
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "No tap credentials: the tap will update on its scheduled sync." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Publish the GitHub release
@@ -182,14 +187,26 @@ jobs:
             "${files[@]}"
 
       - name: Update the Homebrew tap
-        if: steps.tap.outputs.enabled == 'true'
+        if: steps.tap.outputs.mode != 'none'
         env:
+          TAP_MODE: ${{ steps.tap.outputs.mode }}
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           VERSION: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           TAP_DIR="$RUNNER_TEMP/homebrew-ocrat"
-          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/ukarpenkov/homebrew-ocrat.git" "$TAP_DIR"
+          if [ "$TAP_MODE" = "deploy-key" ]; then
+            install -m 700 -d "$HOME/.ssh"
+            printf '%s\n' "$TAP_DEPLOY_KEY" > "$HOME/.ssh/ocrat_tap"
+            chmod 600 "$HOME/.ssh/ocrat_tap"
+            ssh-keyscan -t ed25519 github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/ocrat_tap -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+            TAP_URL="git@github.com:ukarpenkov/homebrew-ocrat.git"
+          else
+            TAP_URL="https://x-access-token:${TAP_TOKEN}@github.com/ukarpenkov/homebrew-ocrat.git"
+          fi
+          git clone --depth 1 "$TAP_URL" "$TAP_DIR"
           cp dist/release/ocrat.rb "$TAP_DIR/Casks/ocrat.rb"
           cd "$TAP_DIR"
           git config user.name "github-actions[bot]"
@@ -201,3 +218,4 @@ jobs:
           fi
           git commit -m "ocrat ${VERSION#v}"
           git push
+          rm -f "$HOME/.ssh/ocrat_tap"
