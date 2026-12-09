@@ -27,6 +27,55 @@ The build is ad-hoc signed and not notarized yet, so macOS blocks the first laun
 
 The app opens normally after that. A later `brew upgrade` may ask again until the build is notarized.
 
+### Scoop (Windows x64)
+
+Windows 11 x64, no Microsoft Store, no administrator rights. Install Scoop first if needed:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+```
+
+Scoop uses Git for custom buckets, and a clean Windows 11 does not include Git. Install it once, also per-user:
+
+```powershell
+scoop install git
+```
+
+Then:
+
+```powershell
+scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat
+scoop install ocrat
+```
+
+Without Git, `scoop bucket add` stops with `ERROR Git is required for buckets. Run 'scoop install git' and try again.`
+
+Open OCRat from the Start menu → **Scoop Apps** → **OCRat**, or run `ocrat`.
+
+Update:
+
+```powershell
+scoop update
+scoop update ocrat
+```
+
+Uninstall:
+
+```powershell
+scoop uninstall ocrat
+```
+
+Scoop installs `ocrat.exe` and `ocrat-ocr.exe` into `%USERPROFILE%\scoop\apps\ocrat\current`, creates a shim in `%USERPROFILE%\scoop\shims`, and a shortcut in the Start menu. App data stays in `%APPDATA%\js.ocrat.app`; `scoop uninstall` keeps it. The bucket is [ukarpenkov/scoop-ocrat](https://github.com/ukarpenkov/scoop-ocrat).
+
+The Windows build is not code-signed. If SmartScreen appears on the first launch:
+
+> **Windows protected your PC** → **More info** → **Run anyway**.
+>
+> «Windows защитила ваш компьютер» → «Подробнее» → «Выполнить в любом случае».
+
+Scoop extracts the zip with 7-Zip, which does not propagate the Mark-of-the-Web by default, so the warning often does not appear for a Scoop install. The exact behavior on a clean Windows 11 x64 profile has not been verified yet. The bucket does not remove the Mark-of-the-Web or bypass SmartScreen. Details, paths, automation, and current verification status are in [docs/windows.md](docs/windows.md).
+
 ### Direct download
 
 [Latest release](https://github.com/ukarpenkov/ocrat/releases/latest)
@@ -34,7 +83,7 @@ The app opens normally after that. A later `brew upgrade` may ask again until th
 - macOS Apple Silicon: `ocrat-<version>-mac-arm64.dmg`, or the zipped `.app`
 - Windows x64: `ocrat-<version>-win-x64-setup.exe`, or the portable zip
 
-Builds made without the Developer ID secrets are ad-hoc signed: Gatekeeper and SmartScreen warn before a downloaded copy starts. See [docs/signing.md](docs/signing.md). The `.app` and the Windows zip include `ocrat-ocr` next to the main executable.
+Builds made without the Developer ID secrets are ad-hoc signed: Gatekeeper warns before a downloaded copy starts. Windows builds are not code-signed either, so a browser-downloaded copy may trigger SmartScreen. See [docs/signing.md](docs/signing.md) and [docs/windows.md](docs/windows.md). The `.app` and the Windows zip include `ocrat-ocr` next to the main executable.
 
 ## Stack
 
@@ -78,8 +127,12 @@ npm run build
 npm run package:win
 ```
 
-The portable zip and the NSIS installer land in `dist/release/`.
+The portable zip, the NSIS installer, and `win-manifest.json` (version, `zip.sha256`, `setup.sha256`) land in `dist/release/`. The Scoop manifest comes from the same manifest:
+
+```powershell
+node packaging/scoop.mjs --manifest dist/release/win-manifest.json --out dist/release/ocrat.json
+```
 
 The app uses the checked-in icons. Run `npm run icons` on macOS after changing the icon source.
 
-A tag `v*.*.*` runs [.github/workflows/release.yml](.github/workflows/release.yml): macOS arm64 on `macos-15`, Windows x64 on `windows-2022`. The tag must match the version in `neutralino.config.json`. The workflow publishes the GitHub release, generates the Homebrew cask, and updates [ukarpenkov/homebrew-ocrat](https://github.com/ukarpenkov/homebrew-ocrat).
+A tag `v*.*.*` runs [.github/workflows/release.yml](.github/workflows/release.yml): macOS arm64 on `macos-15`, Windows x64 on `windows-2022`. The tag must match the version in `neutralino.config.json`. The workflow publishes the GitHub release, generates the Homebrew cask and the Scoop manifest, updates [ukarpenkov/homebrew-ocrat](https://github.com/ukarpenkov/homebrew-ocrat), and updates [ukarpenkov/scoop-ocrat](https://github.com/ukarpenkov/scoop-ocrat) directly or through its scheduled sync. The Windows checks run in [.github/workflows/scoop.yml](.github/workflows/scoop.yml).

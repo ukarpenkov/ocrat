@@ -10,7 +10,8 @@
     "icons": "node packaging/icons.mjs",
     "package:mac": "node packaging/macos.mjs",
     "package:win": "node packaging/windows.mjs",
-    "homebrew:cask": "node packaging/homebrew.mjs"
+    "homebrew:cask": "node packaging/homebrew.mjs",
+    "scoop:manifest": "node packaging/scoop.mjs"
   },
   "devDependencies": {
     "@neutralinojs/neu": "11.8.0"

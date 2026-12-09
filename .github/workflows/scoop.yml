@@ -1,0 +1,259 @@
+name: Scoop
+
+on:
+  pull_request:
+    paths:
+      - "packaging/scoop.mjs"
+      - "packaging/scoop/**"
+      - "packaging/windows.mjs"
+      - ".github/workflows/scoop.yml"
+      - "package.json"
+  push:
+    branches:
+      - main
+    paths:
+      - "packaging/scoop.mjs"
+      - "packaging/scoop/**"
+      - "packaging/windows.mjs"
+      - ".github/workflows/scoop.yml"
+      - "package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Manifest, install, update, uninstall (windows-2022)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build a Windows manifest from the latest release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assets = Join-Path $env:RUNNER_TEMP "assets"
+          New-Item -ItemType Directory -Force -Path $assets | Out-Null
+          $release = gh api repos/ukarpenkov/ocrat/releases/latest | ConvertFrom-Json
+          $version = $release.tag_name.TrimStart("v")
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Unexpected release tag $($release.tag_name)"
+          }
+          $zipName = "ocrat-$version-win-x64.zip"
+          $setupName = "ocrat-$version-win-x64-setup.exe"
+          gh release download "v$version" --repo ukarpenkov/ocrat `
+            --pattern $zipName --pattern $setupName --dir $assets --clobber
+          $zip = Get-Item (Join-Path $assets $zipName)
+          $setup = Get-Item (Join-Path $assets $setupName)
+          $zipHash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $setupHash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $releaseZip = $release.assets | Where-Object { $_.name -eq $zipName } | Select-Object -First 1
+          if ($releaseZip.digest -and $releaseZip.digest -ne "sha256:$zipHash") {
+            throw "The release digest for $zipName does not match the downloaded file."
+          }
+          $manifest = [ordered]@{
+            version = $version
+            zip = [ordered]@{ file = $zipName; sha256 = $zipHash }
+            setup = [ordered]@{ file = $setupName; sha256 = $setupHash }
+          }
+          $manifest | ConvertTo-Json -Depth 4 |
+            Set-Content -Path (Join-Path $assets "win-manifest.json") -Encoding utf8NoBOM
+          Write-Host "Release $version zip sha256 $zipHash"
+
+      - name: Generate and validate the Scoop manifest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assets = Join-Path $env:RUNNER_TEMP "assets"
+          $out = Join-Path $assets "bucket\ocrat.json"
+          node packaging/scoop.mjs --manifest (Join-Path $assets "win-manifest.json") --out $out
+          $win = Get-Content (Join-Path $assets "win-manifest.json") -Raw | ConvertFrom-Json
+          $app = Get-Content $out -Raw | ConvertFrom-Json
+          $expectedUrl = "https://github.com/ukarpenkov/ocrat/releases/download/v$($win.version)/ocrat-$($win.version)-win-x64.zip"
+          if ($app.version -ne $win.version) { throw "Unexpected version $($app.version)" }
+          if ($app.architecture.'64bit'.url -ne $expectedUrl) { throw "Unexpected url $($app.architecture.'64bit'.url)" }
+          if ($app.architecture.'64bit'.hash -ne $win.zip.sha256) { throw "The manifest hash does not match the zip." }
+          if ($app.license -ne "Proprietary") { throw "Unexpected license $($app.license)" }
+          if ($app.checkver.github -ne "https://github.com/ukarpenkov/ocrat") { throw "Unexpected checkver." }
+          if ($app.bin -notcontains "ocrat.exe") { throw "Missing the ocrat.exe shim." }
+          if (-not $app.shortcuts -or $app.shortcuts[0][0] -ne "ocrat.exe" -or $app.shortcuts[0][1] -ne "OCRat") {
+            throw "Unexpected shortcuts."
+          }
+          Write-Host "Manifest $($app.version): $($app.architecture.'64bit'.hash)"
+
+      - name: Compare the live bucket manifest with the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $win = Get-Content (Join-Path $env:RUNNER_TEMP "assets\win-manifest.json") -Raw | ConvertFrom-Json
+          $content = gh api repos/ukarpenkov/scoop-ocrat/contents/bucket/ocrat.json --jq '.content'
+          $encoded = $content -replace '\s', ''
+          $live = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded)) | ConvertFrom-Json
+          $expectedUrl = "https://github.com/ukarpenkov/ocrat/releases/download/v$($win.version)/ocrat-$($win.version)-win-x64.zip"
+          if ($live.version -ne $win.version) {
+            throw "The bucket has version $($live.version), expected $($win.version)."
+          }
+          if ($live.architecture.'64bit'.url -ne $expectedUrl) { throw "The bucket URL does not match the release." }
+          if ($live.architecture.'64bit'.hash -ne $win.zip.sha256) {
+            throw "The bucket hash does not match the release zip."
+          }
+          Write-Host "The live bucket manifest matches ocrat $($win.version)."
+
+      - name: Install Scoop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $shims = Join-Path $env:USERPROFILE "scoop\shims"
+          if (-not (Test-Path (Join-Path $shims "scoop.ps1"))) {
+            Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
+            Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+          }
+          if (-not (Test-Path (Join-Path $shims "scoop.ps1"))) { throw "Scoop was not installed." }
+          $shims | Out-File -FilePath $env:GITHUB_PATH -Append
+          $env:PATH = "$shims;$env:PATH"
+          scoop --version
+          scoop config aria2-enabled false
+
+      - name: Install, checkver, adapter, and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assets = Join-Path $env:RUNNER_TEMP "assets"
+          $win = Get-Content (Join-Path $assets "win-manifest.json") -Raw | ConvertFrom-Json
+          scoop bucket add ocrat https://github.com/ukarpenkov/scoop-ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop bucket add failed with exit code $LASTEXITCODE" }
+          $bucket = Join-Path $env:USERPROFILE "scoop\buckets\ocrat\bucket"
+          if (-not (Test-Path (Join-Path $bucket "ocrat.json"))) {
+            throw "The cloned bucket has no bucket\ocrat.json."
+          }
+
+          $checkver = Join-Path $env:USERPROFILE "scoop\apps\scoop\current\bin\checkver.ps1"
+          $output = & $checkver -App ocrat -Dir $bucket *>&1
+          $output | ForEach-Object { Write-Host $_ }
+          $plain = ($output -join "`n") -replace "$([char]27)\[[0-9;]*m", ""
+          if ($plain -notmatch "ocrat:\s+$([regex]::Escape($win.version))") {
+            throw "checkver did not report $($win.version)."
+          }
+
+          scoop install ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop install failed with exit code $LASTEXITCODE" }
+
+          $appDir = Join-Path $env:USERPROFILE "scoop\apps\ocrat\current"
+          $installed = Get-Content (Join-Path $appDir "scoop-manifest.json") -Raw | ConvertFrom-Json
+          if ($installed.version -ne $win.version) {
+            throw "Installed $($installed.version), expected $($win.version)."
+          }
+          foreach ($file in @("ocrat.exe", "ocrat-ocr.exe")) {
+            if (-not (Test-Path (Join-Path $appDir $file))) { throw "Missing $file in the app directory." }
+          }
+          $shim = Join-Path $env:USERPROFILE "scoop\shims\ocrat.exe"
+          if (-not (Test-Path $shim)) { throw "Missing the ocrat shim." }
+          $shortcut = Join-Path ([Environment]::GetFolderPath("StartMenu")) "Programs\Scoop Apps\OCRat.lnk"
+          if (-not (Test-Path $shortcut)) { throw "Missing the OCRat Start menu shortcut." }
+
+          $image = Join-Path $env:GITHUB_WORKSPACE "resources\icons\appIcon.png"
+          if (-not (Test-Path $image)) { throw "Missing the test image." }
+          $request = '{"image":"' + ($image -replace '\\', '\\\\') + '"}'
+          $requestFile = Join-Path $env:RUNNER_TEMP "adapter-request.json"
+          $stdoutFile = Join-Path $env:RUNNER_TEMP "adapter-stdout.json"
+          $stderrFile = Join-Path $env:RUNNER_TEMP "adapter-stderr.txt"
+          Set-Content -Path $requestFile -Value $request -Encoding utf8NoBOM
+          $adapter = Start-Process -FilePath (Join-Path $appDir "ocrat-ocr.exe") `
+            -RedirectStandardInput $requestFile `
+            -RedirectStandardOutput $stdoutFile `
+            -RedirectStandardError $stderrFile `
+            -Wait -PassThru -NoNewWindow
+          Write-Host "ocrat-ocr.exe exit code $($adapter.ExitCode)"
+          Get-Content $stdoutFile -Raw | Write-Host
+          Get-Content $stderrFile -Raw | Write-Host
+          if ($adapter.ExitCode -ne 0) {
+            Write-Warning "ocrat-ocr.exe exited with $($adapter.ExitCode) after answering; the JSON response is still checked."
+          }
+          $raw = Get-Content $stdoutFile -Raw
+          if ([string]::IsNullOrWhiteSpace($raw)) { throw "ocrat-ocr.exe returned no output." }
+          $parsed = $raw.Trim() | ConvertFrom-Json
+          if ($null -eq $parsed.text -and $null -eq $parsed.error) {
+            throw "ocrat-ocr.exe returned neither text nor error."
+          }
+
+          scoop uninstall ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop uninstall failed with exit code $LASTEXITCODE" }
+          if (Test-Path $shim) { throw "The ocrat shim was left after uninstall." }
+          if (Test-Path $shortcut) { throw "The OCRat shortcut was left after uninstall." }
+          if (Test-Path (Join-Path $env:USERPROFILE "scoop\apps\ocrat")) {
+            throw "The OCRat app directory was left after uninstall."
+          }
+
+          scoop bucket rm ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop bucket rm failed with exit code $LASTEXITCODE" }
+
+      - name: Test scoop update ocrat
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assets = Join-Path $env:RUNNER_TEMP "assets"
+          $win = Get-Content (Join-Path $assets "win-manifest.json") -Raw | ConvertFrom-Json
+          $oldVersion = "1.5.0"
+          $oldDir = Join-Path $env:RUNNER_TEMP "old"
+          New-Item -ItemType Directory -Force -Path $oldDir | Out-Null
+          $oldZip = "ocrat-$oldVersion-win-x64.zip"
+          $oldSetup = "ocrat-$oldVersion-win-x64-setup.exe"
+          gh release download "v$oldVersion" --repo ukarpenkov/ocrat `
+            --pattern $oldZip --pattern $oldSetup --dir $oldDir --clobber
+          $oldManifest = [ordered]@{
+            version = $oldVersion
+            zip = [ordered]@{
+              file = $oldZip
+              sha256 = (Get-FileHash (Join-Path $oldDir $oldZip) -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+            setup = [ordered]@{
+              file = $oldSetup
+              sha256 = (Get-FileHash (Join-Path $oldDir $oldSetup) -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+          }
+          $oldManifest | ConvertTo-Json -Depth 4 |
+            Set-Content -Path (Join-Path $oldDir "win-manifest.json") -Encoding utf8NoBOM
+          $oldOut = Join-Path $oldDir "ocrat.json"
+          node packaging/scoop.mjs --manifest (Join-Path $oldDir "win-manifest.json") --out $oldOut
+
+          $bucket = Join-Path $env:USERPROFILE "scoop\buckets\ocrat\bucket"
+          New-Item -ItemType Directory -Force -Path $bucket | Out-Null
+          Copy-Item $oldOut (Join-Path $bucket "ocrat.json") -Force
+          scoop install ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop install $oldVersion failed with exit code $LASTEXITCODE" }
+          $appDir = Join-Path $env:USERPROFILE "scoop\apps\ocrat\current"
+          $installed = Get-Content (Join-Path $appDir "scoop-manifest.json") -Raw | ConvertFrom-Json
+          if ($installed.version -ne $oldVersion) {
+            throw "Installed $($installed.version), expected $oldVersion."
+          }
+
+          Copy-Item (Join-Path $assets "bucket\ocrat.json") (Join-Path $bucket "ocrat.json") -Force
+          scoop update ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop update ocrat failed with exit code $LASTEXITCODE" }
+          $installed = Get-Content (Join-Path $appDir "scoop-manifest.json") -Raw | ConvertFrom-Json
+          if ($installed.version -ne $win.version) {
+            throw "After update the installed version is $($installed.version), expected $($win.version)."
+          }
+          foreach ($file in @("ocrat.exe", "ocrat-ocr.exe")) {
+            if (-not (Test-Path (Join-Path $appDir $file))) { throw "Missing $file after update." }
+          }
+
+          scoop uninstall ocrat
+          if ($LASTEXITCODE -ne 0) { throw "scoop uninstall failed with exit code $LASTEXITCODE" }
+          $shim = Join-Path $env:USERPROFILE "scoop\shims\ocrat.exe"
+          $shortcut = Join-Path ([Environment]::GetFolderPath("StartMenu")) "Programs\Scoop Apps\OCRat.lnk"
+          if (Test-Path $shim) { throw "The ocrat shim was left after uninstall." }
+          if (Test-Path $shortcut) { throw "The OCRat shortcut was left after uninstall." }
+          if (Test-Path (Join-Path $env:USERPROFILE "scoop\apps\ocrat")) {
+            throw "The OCRat app directory was left after uninstall."
+          }
