@@ -155,7 +155,7 @@ em svg { position: absolute; width: 100%; height: .2em; bottom: -.06em; left: 0;
 #install, footer { border-top: 1px solid var(--line); padding: 38px 0 }
 h2 { font-size: clamp(30px, 3vw, 38px); line-height: 1.15; letter-spacing: -.045em }
 @media (min-width: 761px) {
-  #install { display: grid; grid-template-columns: 1fr auto; align-items: center }
+  #install { display: grid; grid-template-columns: 1fr 316px; align-items: center }
   #install [data-build] { grid-column: 1 / -1 }
 }
 ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5%; padding: 0; margin: 32px 0 24px; list-style: none }
