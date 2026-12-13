@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OCRat — скачать для macOS и Windows</title>
+  <meta name="description" content="Скопируйте русский и английский текст со скриншотов и фотографий. Бесплатное приложение для Mac и Windows. Работает без интернета.">
+  <meta name="theme-color" content="#faf9f5">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="page.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="13" height="13" rx="3"/>
+      <path d="M15.5 5v-.5A2.5 2.5 0 0 0 13 2H5a3 3 0 0 0-3 3v8a2.5 2.5 0 0 0 2.5 2.5H5"/>
+    </symbol>
+    <symbol id="down" viewBox="0 0 24 24">
+      <path d="M12 2v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+    </symbol>
+    <symbol id="apple" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M17.2 1c.2 2.9-2.1 5.4-4.9 5.3C12 3.8 14.5 1 17.2 1Zm3.9 7.6c-4.6 2.8-3.1 8 .7 9.3-1 2.4-2.8 5.4-4.9 5.1-1.6-.1-2.2-1-4-1s-2.8 1.1-4.3 1C5.7 22.9 2 16.3 2.7 11.6 3.3 7.7 6.5 6 8.9 6.4c1.4.2 2.6.9 3.6.9.9 0 2.7-1.1 4.5-1 1.6 0 3 .7 4.1 2.3Z"/>
+    </symbol>
+    <symbol id="windows" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/>
+    </symbol>
+  </svg>
+
+  <header>
+    <a class="brand" href="./"><img src="icon.png" alt="" width="47" height="47">OCRat</a>
+    <nav>
+      <a href="#install">Как установить</a>
+      <button id="share" type="button" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 15 6-6m-5-2 2-2a5 5 0 1 1 7 7l-2 2M7 10l-2 2a5 5 0 1 0 7 7l2-2"/></svg>
+        <span>Скопировать ссылку</span>
+      </button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="intro">
+        <h1>Скопируйте текст<br><em>с картинки<svg aria-hidden="true" viewBox="0 0 330 19" preserveAspectRatio="none"><path d="M3 16Q140 -4 327 9Q201 5 84 15"/></svg></em></h1>
+        <p>OCRat распознаёт русский и английский текст на скриншотах и фото. Изображения остаются на вашем компьютере.</p>
+        <div class="choice" hidden>
+          <p>Выберите систему вашего компьютера</p>
+          <div class="switch" aria-label="Операционная система" role="group">
+            <button type="button" data-os="mac"><svg aria-hidden="true"><use href="#apple"/></svg>macOS</button>
+            <button type="button" data-os="win"><svg aria-hidden="true"><use href="#windows"/></svg>Windows</button>
+          </div>
+        </div>
+        <div class="downloads">
+          <div data-build="mac">
+            <a class="download" href="https://github.com/ukarpenkov/ocrat/releases/download/v2.0.1/ocrat-2.0.1-mac-arm64.dmg">
+              <svg aria-hidden="true"><use href="#apple"/></svg>Скачать для macOS<svg aria-hidden="true"><use href="#down"/></svg>
+            </a>
+            <p class="meta">macOS 13+ · Чип Apple серии M · DMG, 4,4 МБ</p>
+          </div>
+          <div data-build="win">
+            <a class="download" href="https://github.com/ukarpenkov/ocrat/releases/download/v2.0.1/ocrat-2.0.1-win-x64.zip">
+              <svg aria-hidden="true"><use href="#windows"/></svg>Скачать для Windows<svg aria-hidden="true"><use href="#down"/></svg>
+            </a>
+            <p class="meta">Windows 11 x64 · ZIP, 3,2 МБ · Без установки</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo" aria-label="Пример распознавания">
+        <div class="paper" aria-hidden="true">
+          <div class="tape"></div>
+          <div class="scan">Привет, мир!<br>Hello, world!</div>
+          <svg class="smile" viewBox="0 0 60 60"><path d="M30 4C-7 7 0 61 34 55S62 1 27 5M21 21l-1 6m17-8v6M16 35q15 18 27-4"/></svg>
+        </div>
+        <svg class="arrow" viewBox="0 0 110 128" aria-hidden="true">
+          <path d="M7 4c61 9 95 59 64 68-25 7-24-32 4-23 27 8 31 43 2 71m-1-27-1 30 28-13"/>
+        </svg>
+        <div class="result">
+          <div class="caption"><span>Распознанный текст</span>
+            <button type="button" id="sample" aria-label="Скопировать пример текста" hidden><svg aria-hidden="true"><use href="#copy"/></svg></button>
+          </div>
+          <p>Привет, мир!<br>Hello, world!</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Как установить</h2>
+      <div data-build="mac">
+        <h3>macOS</h3>
+        <ol>
+          <li><strong>Откройте DMG</strong>Откройте скачанный файл. Перетащите OCRat в папку «Программы».</li>
+          <li><strong>Запустите OCRat</strong>Откройте приложение из «Программ». Если macOS не может проверить разработчика, нажмите «Готово».</li>
+          <li><strong>Если Mac блокирует запуск</strong>В системных настройках откройте «Конфиденциальность и безопасность». Рядом с OCRat нажмите «Всё равно открыть» или «Подтвердить вход». Затем нажмите «Открыть».</li>
+        </ol>
+        <p class="note">Эта версия не прошла проверку Apple. Подтверждайте запуск только для доверенной копии OCRat. <a href="https://support.apple.com/ru-ru/102445">Справка Apple ↗</a></p>
+      </div>
+      <div data-build="win">
+        <h3>Windows</h3>
+        <ol>
+          <li><strong>Распакуйте ZIP</strong>Нажмите правой кнопкой на скачанный архив и выберите «Извлечь всё». Оставьте оба файла в одной папке.</li>
+          <li><strong>Запустите ocrat.exe</strong>Откройте распакованную папку и дважды нажмите на ocrat.exe. Права администратора не нужны.</li>
+          <li><strong>Если появился SmartScreen</strong>Если вы доверяете источнику, нажмите «Подробнее», затем «Выполнить в любом случае», если эта кнопка доступна.</li>
+        </ol>
+        <p class="note">У этой версии нет цифровой подписи издателя. Если антивирус сообщает об угрозе, не запускайте файл.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://github.com/ukarpenkov/ocrat/releases/tag/v2.0.1">OCRat 2.0.1 ↗</a>
+    <a href="https://github.com/ukarpenkov/ocrat">Проект на GitHub ↗</a>
+  </footer>
+  <div id="status" role="status"></div>
+</body>
+</html>
