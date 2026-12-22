@@ -1,11 +1,11 @@
 # OCRat
 
-[**Скачать OCRat / Download OCRat**](https://ocrat-download.sociablejade16.chatgpt.site/) · [Release 2.0.1](https://github.com/ukarpenkov/ocrat/releases/tag/v2.0.1)
+[**Скачать OCRat / Download OCRat**](https://ocrat-download.sociablejade16.chatgpt.site/) · [Release 2.0.2](https://github.com/ukarpenkov/ocrat/releases/tag/v2.0.2)
 
 | Platform | Recommended download | Alternative |
 | --- | --- | --- |
-| macOS 13+ · Apple Silicon | [DMG](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.1/ocrat-2.0.1-mac-arm64.dmg) | [Zipped app](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.1/ocrat-2.0.1-mac-arm64.app.zip) |
-| Windows 11 x64 | [Portable ZIP](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.1/ocrat-2.0.1-win-x64.zip) | [EXE installer (admin required)](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.1/ocrat-2.0.1-win-x64-setup.exe) |
+| macOS 13+ · Apple Silicon | [DMG](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.2/ocrat-2.0.2-mac-arm64.dmg) | [Zipped app](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.2/ocrat-2.0.2-mac-arm64.app.zip) |
+| Windows 11 x64 | [Portable ZIP](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.2/ocrat-2.0.2-win-x64.zip) | [EXE installer (admin required)](https://github.com/ukarpenkov/ocrat/releases/download/v2.0.2/ocrat-2.0.2-win-x64-setup.exe) |
 
 The Mac app is not notarized and the Windows binaries are unsigned. See [first launch instructions](https://ocrat-download.sociablejade16.chatgpt.site/#install).
 
